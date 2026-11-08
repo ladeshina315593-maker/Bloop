@@ -1,0 +1,67 @@
+{
+  "project_info": {
+    "project_number": "526593387603",
+    "project_id": "bluu-84085",
+    "storage_bucket": "bluu-84085.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:526593387603:android:54eb413a4a8e86103feaa6",
+        "android_client_info": {
+          "package_name": "com.app.bluu"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyALhiNUu1kVhdjNZRUCRG8QiCqYUHRRHGs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:526593387603:android:5a52d713197497653feaa6",
+        "android_client_info": {
+          "package_name": "com.bloopapp.bloop"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyALhiNUu1kVhdjNZRUCRG8QiCqYUHRRHGs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:526593387603:android:aa1a1a4edf4983153feaa6",
+        "android_client_info": {
+          "package_name": "com.samaddd.bluu"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyALhiNUu1kVhdjNZRUCRG8QiCqYUHRRHGs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
