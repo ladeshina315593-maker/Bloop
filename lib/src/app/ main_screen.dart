@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../widgets/bottom_navigation.dart';
+import '../pages/home/home_screen.dart';
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
@@ -13,11 +14,11 @@ class MainScreen extends StatefulWidget {
 class _MainScreenState extends State<MainScreen> {
   int currentIndex = 0;
 
-  final List<Widget> pages = const [
-    WayvHomePlaceholder(),
-    WayvChatsPlaceholder(),
-    WayvMapPlaceholder(),
-    WayvProfilePlaceholder(),
+  late final List<Widget> pages = [
+    const HomeScreen(),
+    const WayvChatsPlaceholder(),
+    const WayvMapPlaceholder(),
+    const WayvProfilePlaceholder(),
   ];
 
   void onTabChanged(int index) {
@@ -30,7 +31,6 @@ class _MainScreenState extends State<MainScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-
       extendBody: true,
 
       body: IndexedStack(
@@ -42,21 +42,6 @@ class _MainScreenState extends State<MainScreen> {
         currentIndex: currentIndex,
         onTap: onTabChanged,
       ),
-    );
-  }
-}
-
-// HOME PLACEHOLDER
-
-class WayvHomePlaceholder extends StatelessWidget {
-  const WayvHomePlaceholder({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const _PlaceholderPage(
-      icon: Icons.home_rounded,
-      title: 'WAYV Home',
-      subtitle: 'Discover what the world is sharing.',
     );
   }
 }
@@ -134,9 +119,7 @@ class _PlaceholderPage extends StatelessWidget {
                 size: 65,
                 color: Colors.black,
               ),
-
               const SizedBox(height: 20),
-
               Text(
                 title,
                 style: const TextStyle(
@@ -145,9 +128,7 @@ class _PlaceholderPage extends StatelessWidget {
                   color: Colors.black,
                 ),
               ),
-
               const SizedBox(height: 10),
-
               Text(
                 subtitle,
                 textAlign: TextAlign.center,
