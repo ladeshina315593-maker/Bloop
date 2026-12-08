@@ -20,3 +20,6 @@ ios/Flutter/flutter_export_environment.sh
 # IDE files
 .idea/
 *.iml
+
+firebase-debug.log
+*.swp

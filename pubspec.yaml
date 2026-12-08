@@ -100,5 +100,5 @@ flutter:
 flutter_launcher_icons:
   android: true
   ios: true
-  image_path: "assets/images/wayv_app_icon.jpg"
+  image_path: "assets/images/wayv_original_icon.png"
   min_sdk_android: 21
