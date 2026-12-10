@@ -26,7 +26,6 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
   final _formKey = GlobalKey<FormState>();
 
   File? profilePicture;
-  File? customFrame;
   File? customBackground;
 
   int selectedFrame = 0;
@@ -34,12 +33,27 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
 
   bool isLoading = false;
 
-  final List<Color> frameColors = [
-    Colors.black,
-    Colors.grey,
-    const Color(0xFFC9A66B),
-    const Color(0xFFB8B8B8),
-    Colors.white,
+  // WAYV's eight built-in profile frames.
+  final List<String> frameAssets = [
+    'assets/images/Meta_AI_black_frame_round_white_stripes_20261122_115046.png',
+    'assets/images/Meta_AI_black_frame_round_white_dots_20261122_120511.png',
+    'assets/images/Meta_AI_black_frame_round_blue_stripes_20261122_115346.png',
+    'assets/images/Meta_AI_blue_frame_round_wave_20261122_121904.png',
+    'assets/images/Meta_AI_green_frame_round_leopard_20261122_115444.png',
+    'assets/images/Meta_AI_pink_frame_round_hearts_20261122_115718.png',
+    'assets/images/Meta_AI_purple_frame_round_gold_stars_20261122_115928.png',
+    'assets/images/Meta_AI_red_frame_round_zebra_20261122_115803.png',
+  ];
+
+  final List<String> frameNames = [
+    'White Stripes',
+    'White Dots',
+    'Blue Stripes',
+    'Blue Wave',
+    'Green Leopard',
+    'Pink Hearts',
+    'Purple Stars',
+    'Red Zebra',
   ];
 
   final List<List<Color>> backgroundStyles = [
@@ -69,15 +83,12 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
       setState(() {
         if (type == 'profile') {
           profilePicture = File(image.path);
-        } else if (type == 'frame') {
-          customFrame = File(image.path);
         } else if (type == 'background') {
           customBackground = File(image.path);
         }
       });
     } catch (e) {
       if (!mounted) return;
-
       showMessage('Unable to open gallery. Please try again.');
     }
   }
@@ -143,39 +154,55 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
     );
   }
 
-  Widget buildProfilePicture() {
-    return Container(
-      width: 116,
-      height: 116,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: frameColors[selectedFrame],
-          width: 5,
-        ),
-      ),
-      padding: const EdgeInsets.all(3),
-      child: ClipOval(
-        child: profilePicture == null
-            ? Container(
-                color: Colors.white,
-                child: const Icon(
-                  Icons.person,
-                  size: 65,
-                  color: Colors.black38,
-                ),
-              )
-            : Image.file(
-                profilePicture!,
-                fit: BoxFit.cover,
+  // The user's picture sits underneath the transparent PNG frame.
+  Widget buildProfilePicture({double size = 136}) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Padding(
+            padding: EdgeInsets.all(size * 0.085),
+            child: ClipOval(
+              child: SizedBox.expand(
+                child: profilePicture == null
+                    ? Container(
+                        color: const Color(0xFFF0F0F0),
+                        child: Icon(
+                          Icons.person,
+                          size: size * 0.48,
+                          color: Colors.black38,
+                        ),
+                      )
+                    : Image.file(
+                        profilePicture!,
+                        fit: BoxFit.cover,
+                      ),
               ),
+            ),
+          ),
+
+          // Selected decorative frame.
+          Positioned.fill(
+            child: IgnorePointer(
+              child: Image.asset(
+                frameAssets[selectedFrame],
+                fit: BoxFit.contain,
+                errorBuilder: (context, error, stackTrace) {
+                  return const SizedBox.shrink();
+                },
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
   Widget buildPreview() {
     return Container(
-      height: 215,
+      height: 235,
       width: double.infinity,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
@@ -196,22 +223,13 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          buildProfilePicture(),
-
-          if (customFrame != null)
-            IgnorePointer(
-              child: ClipOval(
-                child: Image.file(
-                  customFrame!,
-                  width: 124,
-                  height: 124,
-                  fit: BoxFit.cover,
-                ),
-              ),
-            ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 15),
+            child: buildProfilePicture(size: 145),
+          ),
 
           Positioned(
-            bottom: 20,
+            bottom: 18,
             child: Text(
               nameController.text.isEmpty
                   ? 'Your Name'
@@ -237,43 +255,97 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
     );
   }
 
+  // Displays all eight actual PNG frames.
   Widget buildFrameOptions() {
     return Wrap(
-      spacing: 15,
-      runSpacing: 12,
-      children: List.generate(frameColors.length, (index) {
+      spacing: 12,
+      runSpacing: 16,
+      children: List.generate(frameAssets.length, (index) {
+        final isSelected = selectedFrame == index;
+
         return GestureDetector(
           onTap: () {
             setState(() {
               selectedFrame = index;
-              customFrame = null;
             });
           },
-          child: Container(
-            width: 43,
-            height: 43,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: Colors.white,
-              border: Border.all(
-                color: frameColors[index],
-                width: 5,
-              ),
-              boxShadow: [
-                if (selectedFrame == index)
-                  const BoxShadow(
-                    color: Colors.black26,
-                    blurRadius: 5,
+          child: SizedBox(
+            width: 76,
+            child: Column(
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  width: 68,
+                  height: 68,
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: isSelected
+                          ? Colors.black
+                          : const Color(0xFFE5E5E5),
+                      width: isSelected ? 2.5 : 1,
+                    ),
                   ),
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      ClipOval(
+                        child: Container(
+                          color: const Color(0xFFF0F0F0),
+                          child: const Center(
+                            child: Icon(
+                              Icons.person,
+                              color: Colors.black38,
+                              size: 35,
+                            ),
+                          ),
+                        ),
+                      ),
+                      Positioned.fill(
+                        child: Image.asset(
+                          frameAssets[index],
+                          fit: BoxFit.contain,
+                          errorBuilder: (context, error, stackTrace) {
+                            return const Icon(
+                              Icons.broken_image_outlined,
+                              size: 20,
+                            );
+                          },
+                        ),
+                      ),
+                      if (isSelected)
+                        const Positioned(
+                          right: 0,
+                          top: 0,
+                          child: CircleAvatar(
+                            radius: 10,
+                            backgroundColor: Colors.black,
+                            child: Icon(
+                              Icons.check,
+                              size: 12,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  frameNames[index],
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: isSelected
+                        ? FontWeight.bold
+                        : FontWeight.normal,
+                    color: Colors.black87,
+                  ),
+                ),
               ],
             ),
-            child: selectedFrame == index
-                ? const Icon(
-                    Icons.check,
-                    size: 17,
-                    color: Colors.black,
-                  )
-                : null,
           ),
         );
       }),
@@ -469,7 +541,7 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
 
                 sectionTitle(
                   'Profile preview',
-                  subtitle: 'This is how your profile will look.',
+                  subtitle: 'See your picture with your selected frame.',
                 ),
 
                 buildPreview(),
@@ -481,20 +553,7 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
                 Center(
                   child: Column(
                     children: [
-                      CircleAvatar(
-                        radius: 49,
-                        backgroundColor: const Color(0xFFF0F0F0),
-                        backgroundImage: profilePicture == null
-                            ? null
-                            : FileImage(profilePicture!),
-                        child: profilePicture == null
-                            ? const Icon(
-                                Icons.person,
-                                size: 55,
-                                color: Colors.black38,
-                              )
-                            : null,
-                      ),
+                      buildProfilePicture(size: 136),
 
                       const SizedBox(height: 12),
 
@@ -523,30 +582,10 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
 
                 sectionTitle(
                   'Profile frame',
-                  subtitle: 'Choose a style or upload your own.',
+                  subtitle: 'Choose one of the 8 WAYV frames. You can change it anytime.',
                 ),
 
                 buildFrameOptions(),
-
-                const SizedBox(height: 14),
-
-                uploadButton(
-                  title: 'Upload custom frame',
-                  onPressed: () => chooseImage('frame'),
-                ),
-
-                if (customFrame != null)
-                  TextButton(
-                    onPressed: () {
-                      setState(() {
-                        customFrame = null;
-                      });
-                    },
-                    child: const Text(
-                      'Remove custom frame',
-                      style: TextStyle(color: Colors.red),
-                    ),
-                  ),
 
                 const SizedBox(height: 26),
 
