@@ -59,7 +59,6 @@ class _ChatConversationScreenState
       );
     }
 
-    // Opening this conversation marks it as read.
     ChatData.instance.markDirectConversationRead(
       conversationId,
     );
@@ -90,6 +89,50 @@ class _ChatConversationScreenState
         );
       }
     });
+  }
+
+  DateTime _messageDate(Map<String, dynamic> message) {
+    final value = message['createdAt'];
+
+    if (value is DateTime) {
+      return value;
+    }
+
+    return DateTime.now();
+  }
+
+  String _formatMessageTime(DateTime date) {
+    return MaterialLocalizations.of(context).formatTimeOfDay(
+      TimeOfDay.fromDateTime(date),
+    );
+  }
+
+  String _formatDateLabel(DateTime date) {
+    final now = DateTime.now();
+
+    if (DateUtils.isSameDay(date, now)) {
+      return 'Today';
+    }
+
+    final yesterday = now.subtract(const Duration(days: 1));
+
+    if (DateUtils.isSameDay(date, yesterday)) {
+      return 'Yesterday';
+    }
+
+    return MaterialLocalizations.of(context).formatMediumDate(date);
+  }
+
+  bool _shouldShowDate(
+    List<Map<String, dynamic>> messages,
+    int index,
+  ) {
+    if (index == 0) return true;
+
+    final currentDate = _messageDate(messages[index]);
+    final previousDate = _messageDate(messages[index - 1]);
+
+    return !DateUtils.isSameDay(currentDate, previousDate);
   }
 
   @override
@@ -186,11 +229,44 @@ class _ChatConversationScreenState
               itemCount: conversationMessages.length,
               itemBuilder: (context, index) {
                 final message = conversationMessages[index];
+                final date = _messageDate(message);
 
-                return _messageBubble(
-                  text: message['text'].toString(),
-                  isMe: message['isMe'] as bool,
-                  time: message['time'].toString(),
+                return Column(
+                  children: [
+                    if (_shouldShowDate(
+                      conversationMessages,
+                      index,
+                    ))
+                      Padding(
+                        padding: const EdgeInsets.only(
+                          top: 8,
+                          bottom: 18,
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 13,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF1F1F1),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            _formatDateLabel(date),
+                            style: const TextStyle(
+                              color: Colors.black54,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                    _messageBubble(
+                      text: message['text'].toString(),
+                      isMe: message['isMe'] as bool,
+                      time: _formatMessageTime(date),
+                    ),
+                  ],
                 );
               },
             ),
