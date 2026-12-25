@@ -20,6 +20,49 @@ class ChatData extends ChangeNotifier {
     'read',
   };
 
+  static const Set<String> validAttachmentTypes = {
+    'image',
+    'video',
+    'voice',
+    'sticker',
+    'location',
+    'file',
+  };
+
+  String _createMessageId() {
+    return '${DateTime.now().microsecondsSinceEpoch}_${UniqueKey()}';
+  }
+
+  Map<String, dynamic> _createMessage({
+    required String sender,
+    required String text,
+    required String time,
+    required bool isMe,
+    String? replyToId,
+    String? replyToText,
+    String? attachmentType,
+    String? attachmentUrl,
+  }) {
+    final now = DateTime.now();
+
+    return {
+      'id': _createMessageId(),
+      'sender': sender,
+      'text': text,
+      'time': time,
+      'createdAt': now,
+      'updatedAt': null,
+      'isMe': isMe,
+      'status': isMe ? 'sent' : 'read',
+      'replyToId': replyToId,
+      'replyToText': replyToText,
+      'attachmentType': attachmentType,
+      'attachmentUrl': attachmentUrl,
+      'isEdited': false,
+      'isDeleted': false,
+    };
+  }
+
   String addGroup({
     required String name,
     required List<String> members,
@@ -41,20 +84,22 @@ class ChatData extends ChangeNotifier {
 
     _groupMessages[id] = [
       {
-        'sender': 'Olivia Smith',
-        'text': 'Welcome everyone! 🎉',
-        'time': '10:30',
+        ..._createMessage(
+          sender: 'Olivia Smith',
+          text: 'Welcome everyone! 🎉',
+          time: '10:30',
+          isMe: false,
+        ),
         'createdAt': now.subtract(const Duration(minutes: 2)),
-        'isMe': false,
-        'status': 'read',
       },
       {
-        'sender': 'You',
-        'text': 'Happy to be here!',
-        'time': '10:32',
+        ..._createMessage(
+          sender: 'You',
+          text: 'Happy to be here!',
+          time: '10:32',
+          isMe: true,
+        ),
         'createdAt': now.subtract(const Duration(minutes: 1)),
-        'isMe': true,
-        'status': 'sent',
       },
     ];
 
@@ -74,25 +119,41 @@ class ChatData extends ChangeNotifier {
     required String text,
     required String time,
     required bool isMe,
+    String? replyToId,
+    String? replyToText,
+    String? attachmentType,
+    String? attachmentUrl,
   }) {
     final messages = _groupMessages[groupId];
 
     if (messages == null) return;
 
-    final now = DateTime.now();
+    if (text.trim().isEmpty &&
+        (attachmentType == null || attachmentUrl == null)) {
+      return;
+    }
 
-    messages.add({
-      'sender': sender,
-      'text': text,
-      'time': time,
-      'createdAt': now,
-      'isMe': isMe,
-      'status': isMe ? 'sent' : 'read',
-    });
+    if (attachmentType != null &&
+        !validAttachmentTypes.contains(attachmentType)) {
+      return;
+    }
+
+    messages.add(
+      _createMessage(
+        sender: sender,
+        text: text.trim(),
+        time: time,
+        isMe: isMe,
+        replyToId: replyToId,
+        replyToText: replyToText,
+        attachmentType: attachmentType,
+        attachmentUrl: attachmentUrl,
+      ),
+    );
 
     updateGroupPreview(
       groupId: groupId,
-      message: text,
+      message: text.trim().isEmpty ? 'Attachment' : text.trim(),
     );
   }
 
@@ -131,7 +192,21 @@ class ChatData extends ChangeNotifier {
     required String text,
     required String time,
     required bool isMe,
+    String? replyToId,
+    String? replyToText,
+    String? attachmentType,
+    String? attachmentUrl,
   }) {
+    if (text.trim().isEmpty &&
+        (attachmentType == null || attachmentUrl == null)) {
+      return;
+    }
+
+    if (attachmentType != null &&
+        !validAttachmentTypes.contains(attachmentType)) {
+      return;
+    }
+
     final messages = _directMessages.putIfAbsent(
       conversationId,
       () => [],
@@ -139,13 +214,18 @@ class ChatData extends ChangeNotifier {
 
     final now = DateTime.now();
 
-    messages.add({
-      'text': text,
-      'isMe': isMe,
-      'time': time,
-      'createdAt': now,
-      'status': isMe ? 'sent' : 'read',
-    });
+    messages.add(
+      _createMessage(
+        sender: isMe ? 'You' : '',
+        text: text.trim(),
+        time: time,
+        isMe: isMe,
+        replyToId: replyToId,
+        replyToText: replyToText,
+        attachmentType: attachmentType,
+        attachmentUrl: attachmentUrl,
+      ),
+    );
 
     final existing =
         directConversationData[conversationId] ?? {};
@@ -154,13 +234,173 @@ class ChatData extends ChangeNotifier {
 
     directConversationData[conversationId] = {
       ...existing,
-      'message': text,
+      'message': text.trim().isEmpty ? 'Attachment' : text.trim(),
       'time': time,
       'lastUpdated': now,
       'unread': isMe ? currentUnread : currentUnread + 1,
     };
 
     notifyListeners();
+  }
+
+  bool editDirectMessage({
+    required String conversationId,
+    required String messageId,
+    required String newText,
+  }) {
+    final text = newText.trim();
+
+    if (text.isEmpty) return false;
+
+    final messages = _directMessages[conversationId];
+
+    if (messages == null) return false;
+
+    final index = messages.indexWhere(
+      (message) => message['id'] == messageId,
+    );
+
+    if (index == -1) return false;
+
+    final message = messages[index];
+
+    if (message['isMe'] != true ||
+        message['isDeleted'] == true) {
+      return false;
+    }
+
+    message['text'] = text;
+    message['isEdited'] = true;
+    message['updatedAt'] = DateTime.now();
+
+    _updateDirectPreview(conversationId);
+
+    notifyListeners();
+    return true;
+  }
+
+  bool deleteDirectMessage({
+    required String conversationId,
+    required String messageId,
+  }) {
+    final messages = _directMessages[conversationId];
+
+    if (messages == null) return false;
+
+    final index = messages.indexWhere(
+      (message) => message['id'] == messageId,
+    );
+
+    if (index == -1) return false;
+
+    final message = messages[index];
+
+    if (message['isMe'] != true) return false;
+
+    message['text'] = 'This message was deleted';
+    message['attachmentType'] = null;
+    message['attachmentUrl'] = null;
+    message['isDeleted'] = true;
+    message['updatedAt'] = DateTime.now();
+
+    _updateDirectPreview(conversationId);
+
+    notifyListeners();
+    return true;
+  }
+
+  bool editGroupMessage({
+    required String groupId,
+    required String messageId,
+    required String newText,
+  }) {
+    final text = newText.trim();
+
+    if (text.isEmpty) return false;
+
+    final messages = _groupMessages[groupId];
+
+    if (messages == null) return false;
+
+    final index = messages.indexWhere(
+      (message) => message['id'] == messageId,
+    );
+
+    if (index == -1) return false;
+
+    final message = messages[index];
+
+    if (message['isMe'] != true ||
+        message['isDeleted'] == true) {
+      return false;
+    }
+
+    message['text'] = text;
+    message['isEdited'] = true;
+    message['updatedAt'] = DateTime.now();
+
+    _updateGroupPreviewFromMessages(groupId);
+
+    notifyListeners();
+    return true;
+  }
+
+  bool deleteGroupMessage({
+    required String groupId,
+    required String messageId,
+  }) {
+    final messages = _groupMessages[groupId];
+
+    if (messages == null) return false;
+
+    final index = messages.indexWhere(
+      (message) => message['id'] == messageId,
+    );
+
+    if (index == -1) return false;
+
+    final message = messages[index];
+
+    if (message['isMe'] != true) return false;
+
+    message['text'] = 'This message was deleted';
+    message['attachmentType'] = null;
+    message['attachmentUrl'] = null;
+    message['isDeleted'] = true;
+    message['updatedAt'] = DateTime.now();
+
+    _updateGroupPreviewFromMessages(groupId);
+
+    notifyListeners();
+    return true;
+  }
+
+  void _updateDirectPreview(String conversationId) {
+    final messages = _directMessages[conversationId];
+
+    if (messages == null || messages.isEmpty) return;
+
+    final lastMessage = messages.last;
+
+    directConversationData[conversationId] = {
+      ...?directConversationData[conversationId],
+      'message': lastMessage['text'],
+      'time': lastMessage['time'],
+      'lastUpdated': lastMessage['createdAt'],
+    };
+  }
+
+  void _updateGroupPreviewFromMessages(String groupId) {
+    final messages = _groupMessages[groupId];
+
+    if (messages == null || messages.isEmpty) return;
+
+    final lastMessage = messages.last;
+
+    updateGroupPreview(
+      groupId: groupId,
+      message: lastMessage['text']?.toString() ?? '',
+    );
   }
 
   void markDirectConversationRead(String conversationId) {
@@ -191,7 +431,6 @@ class ChatData extends ChangeNotifier {
 
     final message = messages[messageIndex];
 
-    // Only messages sent by the current user have outgoing receipts.
     if (message['isMe'] != true) return;
 
     message['status'] = status;
