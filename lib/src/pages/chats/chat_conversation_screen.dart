@@ -135,6 +135,32 @@ class _ChatConversationScreenState
     return !DateUtils.isSameDay(currentDate, previousDate);
   }
 
+  Widget _messageStatus(String status) {
+    switch (status) {
+      case 'delivered':
+        return const Icon(
+          Icons.done_all,
+          size: 14,
+          color: Colors.white60,
+        );
+
+      case 'read':
+        return const Icon(
+          Icons.done_all,
+          size: 14,
+          color: Colors.white,
+        );
+
+      case 'sent':
+      default:
+        return const Icon(
+          Icons.done,
+          size: 14,
+          color: Colors.white60,
+        );
+    }
+  }
+
   @override
   void dispose() {
     messageController.dispose();
@@ -265,6 +291,7 @@ class _ChatConversationScreenState
                       text: message['text'].toString(),
                       isMe: message['isMe'] as bool,
                       time: _formatMessageTime(date),
+                      status: message['status']?.toString() ?? 'sent',
                     ),
                   ],
                 );
@@ -353,6 +380,7 @@ class _ChatConversationScreenState
     required String text,
     required bool isMe,
     required String time,
+    required String status,
   }) {
     return Align(
       alignment:
@@ -389,14 +417,23 @@ class _ChatConversationScreenState
               ),
             ),
             const SizedBox(height: 5),
-            Text(
-              time,
-              style: TextStyle(
-                color: isMe
-                    ? Colors.white60
-                    : Colors.black45,
-                fontSize: 9,
-              ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  time,
+                  style: TextStyle(
+                    color: isMe
+                        ? Colors.white60
+                        : Colors.black45,
+                    fontSize: 9,
+                  ),
+                ),
+                if (isMe) ...[
+                  const SizedBox(width: 4),
+                  _messageStatus(status),
+                ],
+              ],
             ),
           ],
         ),
