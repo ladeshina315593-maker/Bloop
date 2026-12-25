@@ -8,6 +8,9 @@ class ChatData extends ChangeNotifier {
 
   final List<Map<String, dynamic>> groups = [];
 
+  // Stores a separate message history for every group.
+  final Map<String, List<Map<String, dynamic>>> _groupMessages = {};
+
   String addGroup({
     required String name,
     required List<String> members,
@@ -26,9 +29,55 @@ class ChatData extends ChangeNotifier {
     };
 
     groups.insert(0, group);
+
+    _groupMessages[id] = [
+      {
+        'sender': 'Olivia Smith',
+        'text': 'Welcome everyone! 🎉',
+        'time': '10:30',
+        'isMe': false,
+      },
+      {
+        'sender': 'You',
+        'text': 'Happy to be here!',
+        'time': '10:32',
+        'isMe': true,
+      },
+    ];
+
     notifyListeners();
 
     return id;
+  }
+
+  List<Map<String, dynamic>> getGroupMessages(String groupId) {
+    return List<Map<String, dynamic>>.from(
+      _groupMessages[groupId] ?? [],
+    );
+  }
+
+  void addGroupMessage({
+    required String groupId,
+    required String sender,
+    required String text,
+    required String time,
+    required bool isMe,
+  }) {
+    final messages = _groupMessages[groupId];
+
+    if (messages == null) return;
+
+    messages.add({
+      'sender': sender,
+      'text': text,
+      'time': time,
+      'isMe': isMe,
+    });
+
+    updateGroupPreview(
+      groupId: groupId,
+      message: text,
+    );
   }
 
   void updateGroupPreview({
