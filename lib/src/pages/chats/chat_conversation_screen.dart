@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'chat_data.dart';
 
 class ChatConversationScreen extends StatefulWidget {
   final String name;
@@ -25,38 +26,56 @@ class _ChatConversationScreenState
 
   final ScrollController scrollController = ScrollController();
 
-  final List<Map<String, dynamic>> messages = [
-    {
-      'text': 'Hey! How are you doing?',
-      'isMe': false,
-      'time': '9:30 AM',
-    },
-    {
-      'text': 'I am doing great! How about you?',
-      'isMe': true,
-      'time': '9:32 AM',
-    },
-    {
-      'text': 'I am good too. Welcome to WAYV!',
-      'isMe': false,
-      'time': '9:35 AM',
-    },
-  ];
+  String get conversationId => widget.username.toLowerCase();
+
+  List<Map<String, dynamic>> get messages {
+    return ChatData.instance.getDirectMessages(conversationId);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+
+    // Add initial demonstration messages only once.
+    if (messages.isEmpty) {
+      ChatData.instance.addDirectMessage(
+        conversationId: conversationId,
+        text: 'Hey! How are you doing?',
+        time: '9:30 AM',
+        isMe: false,
+      );
+
+      ChatData.instance.addDirectMessage(
+        conversationId: conversationId,
+        text: 'I am doing great! How about you?',
+        time: '9:32 AM',
+        isMe: true,
+      );
+
+      ChatData.instance.addDirectMessage(
+        conversationId: conversationId,
+        text: 'I am good too. Welcome to WAYV!',
+        time: '9:35 AM',
+        isMe: false,
+      );
+    }
+  }
 
   void sendMessage() {
     final text = messageController.text.trim();
 
     if (text.isEmpty) return;
 
-    setState(() {
-      messages.add({
-        'text': text,
-        'isMe': true,
-        'time': TimeOfDay.now().format(context),
-      });
-    });
+    ChatData.instance.addDirectMessage(
+      conversationId: conversationId,
+      text: text,
+      time: TimeOfDay.now().format(context),
+      isMe: true,
+    );
 
     messageController.clear();
+
+    setState(() {});
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (scrollController.hasClients) {
@@ -78,6 +97,8 @@ class _ChatConversationScreenState
 
   @override
   Widget build(BuildContext context) {
+    final conversationMessages = messages;
+
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -148,11 +169,9 @@ class _ChatConversationScreenState
           ),
         ],
       ),
-
       body: Column(
         children: [
           const Divider(height: 1),
-
           Expanded(
             child: ListView.builder(
               controller: scrollController,
@@ -160,20 +179,18 @@ class _ChatConversationScreenState
                 horizontal: 16,
                 vertical: 20,
               ),
-              itemCount: messages.length,
+              itemCount: conversationMessages.length,
               itemBuilder: (context, index) {
-                final message = messages[index];
+                final message = conversationMessages[index];
 
                 return _messageBubble(
-                  text: message['text'],
-                  isMe: message['isMe'],
-                  time: message['time'],
+                  text: message['text'].toString(),
+                  isMe: message['isMe'] as bool,
+                  time: message['time'].toString(),
                 );
               },
             ),
           ),
-
-          // MESSAGE INPUT
           Container(
             padding: EdgeInsets.fromLTRB(
               14,
@@ -199,7 +216,6 @@ class _ChatConversationScreenState
                     size: 25,
                   ),
                 ),
-
                 Expanded(
                   child: TextField(
                     controller: messageController,
@@ -228,9 +244,7 @@ class _ChatConversationScreenState
                     ),
                   ),
                 ),
-
                 const SizedBox(width: 8),
-
                 GestureDetector(
                   onTap: sendMessage,
                   child: Container(
