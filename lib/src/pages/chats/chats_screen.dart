@@ -92,6 +92,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
     if (chat['isGroup'] == true) {
       ChatRoutes.openGroupConversation(
         context,
+        groupId: chat['id'].toString(),
         groupName: chat['name'].toString(),
         members: List<String>.from(chat['members'] as List),
       );
@@ -168,7 +169,6 @@ class _ChatsScreenState extends State<ChatsScreen> {
                 ],
               ),
             ),
-
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: TextField(
@@ -195,9 +195,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                 ),
               ),
             ),
-
             const SizedBox(height: 24),
-
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Row(
@@ -220,9 +218,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                 ],
               ),
             ),
-
             const SizedBox(height: 12),
-
             Expanded(
               child: chats.isEmpty
                   ? const Center(
@@ -330,9 +326,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                   ),
               ],
             ),
-
             const SizedBox(width: 13),
-
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -363,9 +357,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                 ],
               ),
             ),
-
             const SizedBox(width: 8),
-
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
