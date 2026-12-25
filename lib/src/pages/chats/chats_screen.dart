@@ -1,7 +1,6 @@
 
 import 'package:flutter/material.dart';
-import 'chat_conversation_screen.dart';
-import 'new_chat_screen.dart';
+import 'chat_routes.dart';
 
 class ChatsScreen extends StatefulWidget {
   const ChatsScreen({super.key});
@@ -73,32 +72,27 @@ class _ChatsScreenState extends State<ChatsScreen> {
     }).toList();
   }
 
-  @override
-  void dispose() {
-    searchController.dispose();
-    super.dispose();
-  }
-
   void openConversation(Map<String, dynamic> chat) {
-    Navigator.push(
+    ChatRoutes.openConversation(
       context,
-      MaterialPageRoute(
-        builder: (context) => ChatConversationScreen(
-          name: chat['name'],
-          username: chat['username'],
-          avatar: chat['avatar'],
-        ),
-      ),
+      name: chat['name'].toString(),
+      username: chat['username'].toString(),
+      avatar: chat['avatar'].toString(),
     );
   }
 
   void openNewChat() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => const NewChatScreen(),
-      ),
-    );
+    ChatRoutes.openNewChat(context);
+  }
+
+  void openCreateGroup() {
+    ChatRoutes.openCreateGroup(context);
+  }
+
+  @override
+  void dispose() {
+    searchController.dispose();
+    super.dispose();
   }
 
   @override
@@ -126,8 +120,8 @@ class _ChatsScreenState extends State<ChatsScreen> {
                   ),
                   const Spacer(),
                   _headerButton(
-                    icon: Icons.edit_square,
-                    onTap: () {},
+                    icon: Icons.groups_outlined,
+                    onTap: openCreateGroup,
                   ),
                   const SizedBox(width: 10),
                   _headerButton(
