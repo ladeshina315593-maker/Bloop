@@ -48,15 +48,16 @@ class ChatRoutes {
     final groupName = result['name'] as String;
     final members = List<String>.from(result['members'] as List);
 
-    // Save the new group in shared temporary data.
-    ChatData.instance.addGroup(
+    final groupId = ChatData.instance.addGroup(
       name: groupName,
       members: members,
     );
 
-    // Open the new group conversation.
+    if (!context.mounted) return;
+
     await openGroupConversation(
       context,
+      groupId: groupId,
       groupName: groupName,
       members: members,
     );
@@ -64,6 +65,7 @@ class ChatRoutes {
 
   static Future<void> openGroupConversation(
     BuildContext context, {
+    required String groupId,
     required String groupName,
     required List<String> members,
   }) {
@@ -71,6 +73,7 @@ class ChatRoutes {
       context,
       MaterialPageRoute(
         builder: (_) => GroupChatScreen(
+          groupId: groupId,
           groupName: groupName,
           members: members,
         ),
