@@ -68,10 +68,44 @@ class _ChatsScreenState extends State<ChatsScreen> {
   ];
 
   List<Map<String, dynamic>> get allConversations {
-    return [
-      ...ChatData.instance.groups,
-      ...conversations,
-    ];
+    final chats = <Map<String, dynamic>>[];
+
+    for (final original in conversations) {
+      final chat = Map<String, dynamic>.from(original);
+      final username = chat['username'].toString().toLowerCase();
+      final conversationId = username;
+
+      final latest =
+          ChatData.instance.directConversationData[conversationId];
+
+      if (latest != null) {
+        chat['message'] = latest['message'];
+        chat['time'] = latest['time'];
+        chat['_lastUpdated'] = latest['lastUpdated'];
+      }
+
+      chats.add(chat);
+    }
+
+    for (final original in ChatData.instance.groups) {
+      chats.add(Map<String, dynamic>.from(original));
+    }
+
+    chats.sort((a, b) {
+      final aUpdated = a['_lastUpdated'] as DateTime?;
+      final bUpdated = b['_lastUpdated'] as DateTime?;
+
+      if (aUpdated == null && bUpdated == null) {
+        return 0;
+      }
+
+      if (aUpdated == null) return 1;
+      if (bUpdated == null) return -1;
+
+      return bUpdated.compareTo(aUpdated);
+    });
+
+    return chats;
   }
 
   List<Map<String, dynamic>> get filteredConversations {
