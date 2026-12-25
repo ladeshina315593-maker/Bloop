@@ -36,7 +36,6 @@ class _ChatConversationScreenState
   void initState() {
     super.initState();
 
-    // Add initial demonstration messages only once.
     if (messages.isEmpty) {
       ChatData.instance.addDirectMessage(
         conversationId: conversationId,
@@ -59,6 +58,11 @@ class _ChatConversationScreenState
         isMe: false,
       );
     }
+
+    // Opening this conversation marks it as read.
+    ChatData.instance.markDirectConversationRead(
+      conversationId,
+    );
   }
 
   void sendMessage() {
