@@ -1,6 +1,7 @@
 
 import 'package:flutter/material.dart';
 import 'chat_conversation_screen.dart';
+import 'new_chat_screen.dart';
 
 class ChatsScreen extends StatefulWidget {
   const ChatsScreen({super.key});
@@ -91,6 +92,15 @@ class _ChatsScreenState extends State<ChatsScreen> {
     );
   }
 
+  void openNewChat() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const NewChatScreen(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final chats = filteredConversations;
@@ -122,7 +132,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                   const SizedBox(width: 10),
                   _headerButton(
                     icon: Icons.add,
-                    onTap: () {},
+                    onTap: openNewChat,
                   ),
                 ],
               ),
