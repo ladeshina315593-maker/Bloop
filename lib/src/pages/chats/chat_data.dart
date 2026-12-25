@@ -12,7 +12,6 @@ class ChatData extends ChangeNotifier {
 
   final Map<String, List<Map<String, dynamic>>> _directMessages = {};
 
-  // Latest activity for each individual conversation.
   final Map<String, Map<String, dynamic>> directConversationData = {};
 
   String addGroup({
@@ -21,7 +20,7 @@ class ChatData extends ChangeNotifier {
   }) {
     final id = DateTime.now().microsecondsSinceEpoch.toString();
 
-    final group = {
+    groups.insert(0, {
       'id': id,
       'name': name,
       'members': List<String>.from(members),
@@ -30,9 +29,7 @@ class ChatData extends ChangeNotifier {
       'unread': 0,
       'avatar': 'G',
       'isGroup': true,
-    };
-
-    groups.insert(0, group);
+    });
 
     _groupMessages[id] = [
       {
@@ -128,10 +125,29 @@ class ChatData extends ChangeNotifier {
       'createdAt': DateTime.now(),
     });
 
+    final existing =
+        directConversationData[conversationId] ?? {};
+
+    final currentUnread = existing['unread'] as int? ?? 0;
+
     directConversationData[conversationId] = {
+      ...existing,
       'message': text,
       'time': time,
       'lastUpdated': DateTime.now(),
+      'unread': isMe ? currentUnread : currentUnread + 1,
+    };
+
+    notifyListeners();
+  }
+
+  // Clears unread messages when a conversation is opened.
+  void markDirectConversationRead(String conversationId) {
+    final existing = directConversationData[conversationId] ?? {};
+
+    directConversationData[conversationId] = {
+      ...existing,
+      'unread': 0,
     };
 
     notifyListeners();
