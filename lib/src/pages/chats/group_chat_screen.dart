@@ -1,12 +1,15 @@
 
 import 'package:flutter/material.dart';
+import 'chat_data.dart';
 
 class GroupChatScreen extends StatefulWidget {
+  final String groupId;
   final String groupName;
   final List<String> members;
 
   const GroupChatScreen({
     super.key,
+    required this.groupId,
     required this.groupName,
     required this.members,
   });
@@ -41,14 +44,21 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
 
     if (text.isEmpty) return;
 
+    final time = TimeOfDay.now().format(context);
+
     setState(() {
       messages.add({
         'sender': 'You',
         'text': text,
-        'time': TimeOfDay.now().format(context),
+        'time': time,
         'isMe': true,
       });
     });
+
+    ChatData.instance.updateGroupPreview(
+      groupId: widget.groupId,
+      message: text,
+    );
 
     messageController.clear();
 
@@ -118,43 +128,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
         ),
         actions: [
           IconButton(
-            onPressed: () {
-              showModalBottomSheet(
-                context: context,
-                backgroundColor: Colors.white,
-                builder: (context) => SafeArea(
-                  child: Padding(
-                    padding: const EdgeInsets.all(20),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Group Members',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        ...widget.members.map(
-                          (member) => ListTile(
-                            leading: const CircleAvatar(
-                              backgroundColor: Color(0xFFEAEAEA),
-                              child: Icon(
-                                Icons.person,
-                                color: Colors.black,
-                              ),
-                            ),
-                            title: Text(member),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            },
+            onPressed: showMembers,
             icon: const Icon(
               Icons.people_outline,
               color: Colors.black,
@@ -200,7 +174,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                           Padding(
                             padding: const EdgeInsets.only(bottom: 4),
                             child: Text(
-                              message['sender'],
+                              message['sender'].toString(),
                               style: const TextStyle(
                                 color: Colors.black87,
                                 fontSize: 11,
@@ -209,7 +183,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                             ),
                           ),
                         Text(
-                          message['text'],
+                          message['text'].toString(),
                           style: TextStyle(
                             color: isMe ? Colors.white : Colors.black,
                             fontSize: 15,
@@ -217,7 +191,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                         ),
                         const SizedBox(height: 5),
                         Text(
-                          message['time'],
+                          message['time'].toString(),
                           style: TextStyle(
                             color: isMe
                                 ? Colors.white70
@@ -297,6 +271,41 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  void showMembers() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Group Members',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 16),
+              ...widget.members.map(
+                (member) => ListTile(
+                  leading: const CircleAvatar(
+                    backgroundColor: Color(0xFFEAEAEA),
+                    child: Icon(Icons.person, color: Colors.black),
+                  ),
+                  title: Text(member),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
