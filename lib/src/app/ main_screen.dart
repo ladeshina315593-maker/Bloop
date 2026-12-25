@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../widgets/bottom_navigation.dart';
 import '../pages/home/home_screen.dart';
+import '../pages/chats/chats_screen.dart';
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
@@ -16,7 +17,7 @@ class _MainScreenState extends State<MainScreen> {
 
   late final List<Widget> pages = [
     const HomeScreen(),
-    const WayvChatsPlaceholder(),
+    const ChatsScreen(),
     const WayvMapPlaceholder(),
     const WayvProfilePlaceholder(),
   ];
@@ -42,21 +43,6 @@ class _MainScreenState extends State<MainScreen> {
         currentIndex: currentIndex,
         onTap: onTabChanged,
       ),
-    );
-  }
-}
-
-// CHATS PLACEHOLDER
-
-class WayvChatsPlaceholder extends StatelessWidget {
-  const WayvChatsPlaceholder({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const _PlaceholderPage(
-      icon: Icons.chat_bubble_rounded,
-      title: 'WAYV Chats',
-      subtitle: 'Your conversations start here.',
     );
   }
 }
