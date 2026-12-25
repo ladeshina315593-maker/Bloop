@@ -1,155 +1,330 @@
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'chat_data.dart';
 
-class ChatData extends ChangeNotifier {
-  ChatData._();
+class ChatConversationScreen extends StatefulWidget {
+  final String name;
+  final String username;
+  final String avatar;
 
-  static final ChatData instance = ChatData._();
+  const ChatConversationScreen({
+    super.key,
+    required this.name,
+    required this.username,
+    required this.avatar,
+  });
 
-  final List<Map<String, dynamic>> groups = [];
+  @override
+  State<ChatConversationScreen> createState() =>
+      _ChatConversationScreenState();
+}
 
-  final Map<String, List<Map<String, dynamic>>> _groupMessages = {};
+class _ChatConversationScreenState
+    extends State<ChatConversationScreen> {
+  final TextEditingController messageController =
+      TextEditingController();
 
-  final Map<String, List<Map<String, dynamic>>> _directMessages = {};
+  final ScrollController scrollController = ScrollController();
 
-  final Map<String, Map<String, dynamic>> directConversationData = {};
+  String get conversationId => widget.username.toLowerCase();
 
-  String addGroup({
-    required String name,
-    required List<String> members,
-  }) {
-    final id = DateTime.now().microsecondsSinceEpoch.toString();
-
-    groups.insert(0, {
-      'id': id,
-      'name': name,
-      'members': List<String>.from(members),
-      'message': 'Group created',
-      'time': 'Now',
-      'unread': 0,
-      'avatar': 'G',
-      'isGroup': true,
-    });
-
-    _groupMessages[id] = [
-      {
-        'sender': 'Olivia Smith',
-        'text': 'Welcome everyone! 🎉',
-        'time': '10:30',
-        'isMe': false,
-      },
-      {
-        'sender': 'You',
-        'text': 'Happy to be here!',
-        'time': '10:32',
-        'isMe': true,
-      },
-    ];
-
-    notifyListeners();
-    return id;
+  List<Map<String, dynamic>> get messages {
+    return ChatData.instance.getDirectMessages(conversationId);
   }
 
-  List<Map<String, dynamic>> getGroupMessages(String groupId) {
-    return List<Map<String, dynamic>>.from(
-      _groupMessages[groupId] ?? [],
-    );
-  }
+  @override
+  void initState() {
+    super.initState();
 
-  void addGroupMessage({
-    required String groupId,
-    required String sender,
-    required String text,
-    required String time,
-    required bool isMe,
-  }) {
-    final messages = _groupMessages[groupId];
+    if (messages.isEmpty) {
+      ChatData.instance.addDirectMessage(
+        conversationId: conversationId,
+        text: 'Hey! How are you doing?',
+        time: '9:30 AM',
+        isMe: false,
+      );
 
-    if (messages == null) return;
+      ChatData.instance.addDirectMessage(
+        conversationId: conversationId,
+        text: 'I am doing great! How about you?',
+        time: '9:32 AM',
+        isMe: true,
+      );
 
-    messages.add({
-      'sender': sender,
-      'text': text,
-      'time': time,
-      'isMe': isMe,
-    });
+      ChatData.instance.addDirectMessage(
+        conversationId: conversationId,
+        text: 'I am good too. Welcome to WAYV!',
+        time: '9:35 AM',
+        isMe: false,
+      );
+    }
 
-    updateGroupPreview(
-      groupId: groupId,
-      message: text,
-    );
-  }
-
-  void updateGroupPreview({
-    required String groupId,
-    required String message,
-  }) {
-    final index = groups.indexWhere(
-      (group) => group['id'] == groupId,
-    );
-
-    if (index == -1) return;
-
-    groups[index]['message'] = message;
-    groups[index]['time'] = 'Now';
-
-    final group = groups.removeAt(index);
-    groups.insert(0, group);
-
-    notifyListeners();
-  }
-
-  List<Map<String, dynamic>> getDirectMessages(
-    String conversationId,
-  ) {
-    return List<Map<String, dynamic>>.from(
-      _directMessages[conversationId] ?? [],
-    );
-  }
-
-  void addDirectMessage({
-    required String conversationId,
-    required String text,
-    required String time,
-    required bool isMe,
-  }) {
-    final messages = _directMessages.putIfAbsent(
+    // Opening this conversation marks it as read.
+    ChatData.instance.markDirectConversationRead(
       conversationId,
-      () => [],
     );
-
-    messages.add({
-      'text': text,
-      'isMe': isMe,
-      'time': time,
-      'createdAt': DateTime.now(),
-    });
-
-    final existing =
-        directConversationData[conversationId] ?? {};
-
-    final currentUnread = existing['unread'] as int? ?? 0;
-
-    directConversationData[conversationId] = {
-      ...existing,
-      'message': text,
-      'time': time,
-      'lastUpdated': DateTime.now(),
-      'unread': isMe ? currentUnread : currentUnread + 1,
-    };
-
-    notifyListeners();
   }
 
-  // Clears unread messages when a conversation is opened.
-  void markDirectConversationRead(String conversationId) {
-    final existing = directConversationData[conversationId] ?? {};
+  void sendMessage() {
+    final text = messageController.text.trim();
 
-    directConversationData[conversationId] = {
-      ...existing,
-      'unread': 0,
-    };
+    if (text.isEmpty) return;
 
-    notifyListeners();
+    ChatData.instance.addDirectMessage(
+      conversationId: conversationId,
+      text: text,
+      time: TimeOfDay.now().format(context),
+      isMe: true,
+    );
+
+    messageController.clear();
+
+    setState(() {});
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (scrollController.hasClients) {
+        scrollController.animateTo(
+          scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    messageController.dispose();
+    scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final conversationMessages = messages;
+
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.white,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(
+            Icons.arrow_back_ios_new,
+            color: Colors.black,
+            size: 20,
+          ),
+          onPressed: () => Navigator.pop(context),
+        ),
+        titleSpacing: 0,
+        title: Row(
+          children: [
+            CircleAvatar(
+              radius: 19,
+              backgroundColor: const Color(0xFFEEEEEE),
+              child: Text(
+                widget.avatar,
+                style: const TextStyle(
+                  color: Colors.black,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.name,
+                    style: const TextStyle(
+                      color: Colors.black,
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Text(
+                    widget.username,
+                    style: const TextStyle(
+                      color: Colors.grey,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            onPressed: () {},
+            icon: const Icon(
+              Icons.call_outlined,
+              color: Colors.black,
+            ),
+          ),
+          IconButton(
+            onPressed: () {},
+            icon: const Icon(
+              Icons.more_vert,
+              color: Colors.black,
+            ),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          const Divider(height: 1),
+          Expanded(
+            child: ListView.builder(
+              controller: scrollController,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 20,
+              ),
+              itemCount: conversationMessages.length,
+              itemBuilder: (context, index) {
+                final message = conversationMessages[index];
+
+                return _messageBubble(
+                  text: message['text'].toString(),
+                  isMe: message['isMe'] as bool,
+                  time: message['time'].toString(),
+                );
+              },
+            ),
+          ),
+          Container(
+            padding: EdgeInsets.fromLTRB(
+              14,
+              12,
+              14,
+              MediaQuery.of(context).viewInsets.bottom + 12,
+            ),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(
+                top: BorderSide(
+                  color: Color(0xFFEEEEEE),
+                ),
+              ),
+            ),
+            child: Row(
+              children: [
+                IconButton(
+                  onPressed: () {},
+                  icon: const Icon(
+                    Icons.add_circle_outline,
+                    color: Colors.black,
+                    size: 25,
+                  ),
+                ),
+                Expanded(
+                  child: TextField(
+                    controller: messageController,
+                    minLines: 1,
+                    maxLines: 4,
+                    textCapitalization:
+                        TextCapitalization.sentences,
+                    onSubmitted: (_) => sendMessage(),
+                    decoration: InputDecoration(
+                      hintText: 'Write a message...',
+                      hintStyle: const TextStyle(
+                        color: Colors.grey,
+                        fontSize: 13,
+                      ),
+                      filled: true,
+                      fillColor: const Color(0xFFF5F5F5),
+                      contentPadding:
+                          const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(25),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                GestureDetector(
+                  onTap: sendMessage,
+                  child: Container(
+                    width: 45,
+                    height: 45,
+                    decoration: const BoxDecoration(
+                      color: Colors.black,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.send_rounded,
+                      color: Colors.white,
+                      size: 19,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _messageBubble({
+    required String text,
+    required bool isMe,
+    required String time,
+  }) {
+    return Align(
+      alignment:
+          isMe ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        constraints: BoxConstraints(
+          maxWidth: MediaQuery.of(context).size.width * 0.75,
+        ),
+        margin: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.symmetric(
+          horizontal: 15,
+          vertical: 11,
+        ),
+        decoration: BoxDecoration(
+          color: isMe
+              ? Colors.black
+              : const Color(0xFFF1F1F1),
+          borderRadius: BorderRadius.only(
+            topLeft: const Radius.circular(18),
+            topRight: const Radius.circular(18),
+            bottomLeft: Radius.circular(isMe ? 18 : 4),
+            bottomRight: Radius.circular(isMe ? 4 : 18),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(
+              text,
+              style: TextStyle(
+                color: isMe ? Colors.white : Colors.black,
+                fontSize: 14,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              time,
+              style: TextStyle(
+                color: isMe
+                    ? Colors.white60
+                    : Colors.black45,
+                fontSize: 9,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
