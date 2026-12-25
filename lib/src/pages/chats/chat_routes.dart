@@ -5,6 +5,7 @@ import 'chat_conversation_screen.dart';
 import 'new_chat_screen.dart';
 import 'create_group_screen.dart';
 import 'group_chat_screen.dart';
+import 'chat_data.dart';
 
 class ChatRoutes {
   static Future<void> openConversation(
@@ -44,10 +45,20 @@ class ChatRoutes {
 
     if (result == null || !context.mounted) return;
 
+    final groupName = result['name'] as String;
+    final members = List<String>.from(result['members'] as List);
+
+    // Save the new group in shared temporary data.
+    ChatData.instance.addGroup(
+      name: groupName,
+      members: members,
+    );
+
+    // Open the new group conversation.
     await openGroupConversation(
       context,
-      groupName: result['name'] as String,
-      members: List<String>.from(result['members'] as List),
+      groupName: groupName,
+      members: members,
     );
   }
 
