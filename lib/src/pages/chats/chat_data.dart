@@ -8,12 +8,14 @@ class ChatData extends ChangeNotifier {
 
   final List<Map<String, dynamic>> groups = [];
 
-  void addGroup({
+  String addGroup({
     required String name,
     required List<String> members,
   }) {
+    final id = DateTime.now().microsecondsSinceEpoch.toString();
+
     final group = {
-      'id': DateTime.now().microsecondsSinceEpoch.toString(),
+      'id': id,
       'name': name,
       'members': List<String>.from(members),
       'message': 'Group created',
@@ -25,6 +27,8 @@ class ChatData extends ChangeNotifier {
 
     groups.insert(0, group);
     notifyListeners();
+
+    return id;
   }
 
   void updateGroupPreview({
