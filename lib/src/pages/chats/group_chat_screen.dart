@@ -24,20 +24,9 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
 
   final ScrollController scrollController = ScrollController();
 
-  final List<Map<String, dynamic>> messages = [
-    {
-      'sender': 'Olivia Smith',
-      'text': 'Welcome everyone! 🎉',
-      'time': '10:30',
-      'isMe': false,
-    },
-    {
-      'sender': 'You',
-      'text': 'Happy to be here!',
-      'time': '10:32',
-      'isMe': true,
-    },
-  ];
+  List<Map<String, dynamic>> get messages {
+    return ChatData.instance.getGroupMessages(widget.groupId);
+  }
 
   void sendMessage() {
     final text = messageController.text.trim();
@@ -46,21 +35,17 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
 
     final time = TimeOfDay.now().format(context);
 
-    setState(() {
-      messages.add({
-        'sender': 'You',
-        'text': text,
-        'time': time,
-        'isMe': true,
-      });
-    });
-
-    ChatData.instance.updateGroupPreview(
+    ChatData.instance.addGroupMessage(
       groupId: widget.groupId,
-      message: text,
+      sender: 'You',
+      text: text,
+      time: time,
+      isMe: true,
     );
 
     messageController.clear();
+
+    setState(() {});
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (scrollController.hasClients) {
@@ -82,6 +67,8 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final groupMessages = messages;
+
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -142,9 +129,9 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
             child: ListView.builder(
               controller: scrollController,
               padding: const EdgeInsets.all(16),
-              itemCount: messages.length,
+              itemCount: groupMessages.length,
               itemBuilder: (context, index) {
-                final message = messages[index];
+                final message = groupMessages[index];
                 final isMe = message['isMe'] as bool;
 
                 return Align(
