@@ -18,7 +18,8 @@ class ChatData extends ChangeNotifier {
     required String name,
     required List<String> members,
   }) {
-    final id = DateTime.now().microsecondsSinceEpoch.toString();
+    final now = DateTime.now();
+    final id = now.microsecondsSinceEpoch.toString();
 
     groups.insert(0, {
       'id': id,
@@ -26,6 +27,7 @@ class ChatData extends ChangeNotifier {
       'members': List<String>.from(members),
       'message': 'Group created',
       'time': 'Now',
+      'lastUpdated': now,
       'unread': 0,
       'avatar': 'G',
       'isGroup': true,
@@ -36,13 +38,17 @@ class ChatData extends ChangeNotifier {
         'sender': 'Olivia Smith',
         'text': 'Welcome everyone! 🎉',
         'time': '10:30',
+        'createdAt': now.subtract(const Duration(minutes: 2)),
         'isMe': false,
+        'status': 'read',
       },
       {
         'sender': 'You',
         'text': 'Happy to be here!',
         'time': '10:32',
+        'createdAt': now.subtract(const Duration(minutes: 1)),
         'isMe': true,
+        'status': 'sent',
       },
     ];
 
@@ -67,11 +73,15 @@ class ChatData extends ChangeNotifier {
 
     if (messages == null) return;
 
+    final now = DateTime.now();
+
     messages.add({
       'sender': sender,
       'text': text,
       'time': time,
+      'createdAt': now,
       'isMe': isMe,
+      'status': isMe ? 'sent' : 'read',
     });
 
     updateGroupPreview(
@@ -90,8 +100,11 @@ class ChatData extends ChangeNotifier {
 
     if (index == -1) return;
 
+    final now = DateTime.now();
+
     groups[index]['message'] = message;
     groups[index]['time'] = 'Now';
+    groups[index]['lastUpdated'] = now;
 
     final group = groups.removeAt(index);
     groups.insert(0, group);
@@ -118,11 +131,14 @@ class ChatData extends ChangeNotifier {
       () => [],
     );
 
+    final now = DateTime.now();
+
     messages.add({
       'text': text,
       'isMe': isMe,
       'time': time,
-      'createdAt': DateTime.now(),
+      'createdAt': now,
+      'status': isMe ? 'sent' : 'read',
     });
 
     final existing =
@@ -134,7 +150,7 @@ class ChatData extends ChangeNotifier {
       ...existing,
       'message': text,
       'time': time,
-      'lastUpdated': DateTime.now(),
+      'lastUpdated': now,
       'unread': isMe ? currentUnread : currentUnread + 1,
     };
 
@@ -148,6 +164,32 @@ class ChatData extends ChangeNotifier {
       ...existing,
       'unread': 0,
     };
+
+    notifyListeners();
+  }
+
+  void updateMessageStatus({
+    required String conversationId,
+    required int messageIndex,
+    required String status,
+  }) {
+    const validStatuses = {
+      'sent',
+      'delivered',
+      'read',
+    };
+
+    if (!validStatuses.contains(status)) return;
+
+    final messages = _directMessages[conversationId];
+
+    if (messages == null ||
+        messageIndex < 0 ||
+        messageIndex >= messages.length) {
+      return;
+    }
+
+    messages[messageIndex]['status'] = status;
 
     notifyListeners();
   }
