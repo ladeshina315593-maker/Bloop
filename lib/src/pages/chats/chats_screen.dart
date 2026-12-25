@@ -1,6 +1,7 @@
 
 import 'package:flutter/material.dart';
 import 'chat_routes.dart';
+import 'chat_data.dart';
 
 class ChatsScreen extends StatefulWidget {
   const ChatsScreen({super.key});
@@ -22,6 +23,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
       'unread': 2,
       'online': true,
       'avatar': 'A',
+      'isGroup': false,
     },
     {
       'name': 'Sophia James',
@@ -31,6 +33,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
       'unread': 0,
       'online': true,
       'avatar': 'S',
+      'isGroup': false,
     },
     {
       'name': 'Daniel Lee',
@@ -40,6 +43,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
       'unread': 0,
       'online': false,
       'avatar': 'D',
+      'isGroup': false,
     },
     {
       'name': 'Mia Anderson',
@@ -49,6 +53,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
       'unread': 1,
       'online': false,
       'avatar': 'M',
+      'isGroup': false,
     },
     {
       'name': 'Noah Williams',
@@ -58,21 +63,41 @@ class _ChatsScreenState extends State<ChatsScreen> {
       'unread': 0,
       'online': false,
       'avatar': 'N',
+      'isGroup': false,
     },
   ];
+
+  List<Map<String, dynamic>> get allConversations {
+    return [
+      ...ChatData.instance.groups,
+      ...conversations,
+    ];
+  }
 
   List<Map<String, dynamic>> get filteredConversations {
     final query = searchController.text.toLowerCase().trim();
 
-    if (query.isEmpty) return conversations;
+    if (query.isEmpty) return allConversations;
 
-    return conversations.where((chat) {
-      return chat['name'].toString().toLowerCase().contains(query) ||
-          chat['username'].toString().toLowerCase().contains(query);
+    return allConversations.where((chat) {
+      final name = chat['name'].toString().toLowerCase();
+      final username =
+          (chat['username'] ?? '').toString().toLowerCase();
+
+      return name.contains(query) || username.contains(query);
     }).toList();
   }
 
   void openConversation(Map<String, dynamic> chat) {
+    if (chat['isGroup'] == true) {
+      ChatRoutes.openGroupConversation(
+        context,
+        groupName: chat['name'].toString(),
+        members: List<String>.from(chat['members'] as List),
+      );
+      return;
+    }
+
     ChatRoutes.openConversation(
       context,
       name: chat['name'].toString(),
@@ -90,7 +115,20 @@ class _ChatsScreenState extends State<ChatsScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    ChatData.instance.addListener(refreshChats);
+  }
+
+  void refreshChats() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
   void dispose() {
+    ChatData.instance.removeListener(refreshChats);
     searchController.dispose();
     super.dispose();
   }
@@ -104,7 +142,6 @@ class _ChatsScreenState extends State<ChatsScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            // HEADER
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
               child: Row(
@@ -132,7 +169,6 @@ class _ChatsScreenState extends State<ChatsScreen> {
               ),
             ),
 
-            // SEARCH BAR
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: TextField(
@@ -162,7 +198,6 @@ class _ChatsScreenState extends State<ChatsScreen> {
 
             const SizedBox(height: 24),
 
-            // MESSAGES HEADING
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Row(
@@ -188,7 +223,6 @@ class _ChatsScreenState extends State<ChatsScreen> {
 
             const SizedBox(height: 12),
 
-            // CONVERSATION LIST
             Expanded(
               child: chats.isEmpty
                   ? const Center(
@@ -213,8 +247,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                         color: Color(0xFFF0F0F0),
                       ),
                       itemBuilder: (context, index) {
-                        final chat = chats[index];
-                        return _conversationTile(chat);
+                        return _conversationTile(chats[index]);
                       },
                     ),
             ),
@@ -249,7 +282,8 @@ class _ChatsScreenState extends State<ChatsScreen> {
 
   Widget _conversationTile(Map<String, dynamic> chat) {
     final unread = chat['unread'] as int;
-    final online = chat['online'] as bool;
+    final online = chat['online'] == true;
+    final isGroup = chat['isGroup'] == true;
 
     return InkWell(
       onTap: () => openConversation(chat),
@@ -257,22 +291,27 @@ class _ChatsScreenState extends State<ChatsScreen> {
         padding: const EdgeInsets.symmetric(vertical: 15),
         child: Row(
           children: [
-            // PROFILE AVATAR
             Stack(
               children: [
                 CircleAvatar(
                   radius: 26,
                   backgroundColor: const Color(0xFFEEEEEE),
-                  child: Text(
-                    chat['avatar'],
-                    style: const TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.black,
-                    ),
-                  ),
+                  child: isGroup
+                      ? const Icon(
+                          Icons.groups,
+                          color: Colors.black,
+                          size: 23,
+                        )
+                      : Text(
+                          chat['avatar'].toString(),
+                          style: const TextStyle(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.black,
+                          ),
+                        ),
                 ),
-                if (online)
+                if (online && !isGroup)
                   Positioned(
                     right: 0,
                     bottom: 0,
@@ -294,13 +333,12 @@ class _ChatsScreenState extends State<ChatsScreen> {
 
             const SizedBox(width: 13),
 
-            // CHAT DETAILS
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    chat['name'],
+                    chat['name'].toString(),
                     style: const TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
@@ -309,7 +347,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    chat['message'],
+                    chat['message'].toString(),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -328,12 +366,11 @@ class _ChatsScreenState extends State<ChatsScreen> {
 
             const SizedBox(width: 8),
 
-            // TIME AND UNREAD COUNT
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  chat['time'],
+                  chat['time'].toString(),
                   style: const TextStyle(
                     fontSize: 11,
                     color: Colors.grey,
