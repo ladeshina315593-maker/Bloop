@@ -8,13 +8,13 @@ class ChatData extends ChangeNotifier {
 
   final List<Map<String, dynamic>> groups = [];
 
-  // Group conversation histories.
   final Map<String, List<Map<String, dynamic>>> _groupMessages = {};
 
-  // Individual conversation histories.
   final Map<String, List<Map<String, dynamic>>> _directMessages = {};
 
-  // Creates a group.
+  // Latest activity for each individual conversation.
+  final Map<String, Map<String, dynamic>> directConversationData = {};
+
   String addGroup({
     required String name,
     required List<String> members,
@@ -50,18 +50,15 @@ class ChatData extends ChangeNotifier {
     ];
 
     notifyListeners();
-
     return id;
   }
 
-  // Retrieves group messages.
   List<Map<String, dynamic>> getGroupMessages(String groupId) {
     return List<Map<String, dynamic>>.from(
       _groupMessages[groupId] ?? [],
     );
   }
 
-  // Adds a group message.
   void addGroupMessage({
     required String groupId,
     required String sender,
@@ -86,7 +83,6 @@ class ChatData extends ChangeNotifier {
     );
   }
 
-  // Updates a group's latest message.
   void updateGroupPreview({
     required String groupId,
     required String message,
@@ -106,7 +102,6 @@ class ChatData extends ChangeNotifier {
     notifyListeners();
   }
 
-  // Retrieves individual conversation messages.
   List<Map<String, dynamic>> getDirectMessages(
     String conversationId,
   ) {
@@ -115,7 +110,6 @@ class ChatData extends ChangeNotifier {
     );
   }
 
-  // Adds an individual conversation message.
   void addDirectMessage({
     required String conversationId,
     required String text,
@@ -131,7 +125,14 @@ class ChatData extends ChangeNotifier {
       'text': text,
       'isMe': isMe,
       'time': time,
+      'createdAt': DateTime.now(),
     });
+
+    directConversationData[conversationId] = {
+      'message': text,
+      'time': time,
+      'lastUpdated': DateTime.now(),
+    };
 
     notifyListeners();
   }
