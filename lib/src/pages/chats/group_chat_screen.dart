@@ -48,7 +48,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     setState(() {});
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (scrollController.hasClients) {
+      if (mounted && scrollController.hasClients) {
         scrollController.animateTo(
           scrollController.position.maxScrollExtent,
           duration: const Duration(milliseconds: 250),
@@ -56,6 +56,169 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
         );
       }
     });
+  }
+
+  DateTime _messageDate(Map<String, dynamic> message) {
+    final createdAt = message['createdAt'];
+
+    if (createdAt is DateTime) {
+      return createdAt;
+    }
+
+    return DateTime.now();
+  }
+
+  bool _isSameDay(DateTime first, DateTime second) {
+    return first.year == second.year &&
+        first.month == second.month &&
+        first.day == second.day;
+  }
+
+  String _dateLabel(DateTime date) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final messageDay = DateTime(
+      date.year,
+      date.month,
+      date.day,
+    );
+
+    if (_isSameDay(messageDay, today)) {
+      return 'Today';
+    }
+
+    if (_isSameDay(
+      messageDay,
+      today.subtract(const Duration(days: 1)),
+    )) {
+      return 'Yesterday';
+    }
+
+    return MaterialLocalizations.of(context).formatFullDate(date);
+  }
+
+  Widget _dateSeparator(String label) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: 13,
+            vertical: 6,
+          ),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF0F0F0),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Text(
+            label,
+            style: const TextStyle(
+              color: Colors.black54,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _messageStatus(String status) {
+    IconData icon;
+    Color color;
+
+    switch (status) {
+      case 'read':
+        icon = Icons.done_all;
+        color = Colors.white;
+        break;
+      case 'delivered':
+        icon = Icons.done_all;
+        color = Colors.white60;
+        break;
+      default:
+        icon = Icons.done;
+        color = Colors.white60;
+    }
+
+    return Icon(
+      icon,
+      size: 15,
+      color: color,
+    );
+  }
+
+  Widget _messageBubble(Map<String, dynamic> message) {
+    final isMe = message['isMe'] == true;
+    final sender = message['sender']?.toString() ?? '';
+    final text = message['text']?.toString() ?? '';
+    final time = message['time']?.toString() ?? '';
+    final status = message['status']?.toString() ?? 'sent';
+
+    return Align(
+      alignment: isMe
+          ? Alignment.centerRight
+          : Alignment.centerLeft,
+      child: Container(
+        constraints: BoxConstraints(
+          maxWidth: MediaQuery.of(context).size.width * 0.75,
+        ),
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 10,
+        ),
+        decoration: BoxDecoration(
+          color: isMe
+              ? Colors.black
+              : const Color(0xFFF0F0F0),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (!isMe)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                  sender,
+                  style: const TextStyle(
+                    color: Colors.black87,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            Text(
+              text,
+              style: TextStyle(
+                color: isMe ? Colors.white : Colors.black,
+                fontSize: 15,
+              ),
+            ),
+            const SizedBox(height: 5),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  time,
+                  style: TextStyle(
+                    color: isMe
+                        ? Colors.white70
+                        : Colors.black45,
+                    fontSize: 10,
+                  ),
+                ),
+                if (isMe) ...[
+                  const SizedBox(width: 5),
+                  _messageStatus(status),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -126,72 +289,38 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
       body: Column(
         children: [
           Expanded(
-            child: ListView.builder(
-              controller: scrollController,
-              padding: const EdgeInsets.all(16),
-              itemCount: groupMessages.length,
-              itemBuilder: (context, index) {
-                final message = groupMessages[index];
-                final isMe = message['isMe'] as bool;
+            child: groupMessages.isEmpty
+                ? const Center(
+                    child: Text(
+                      'No messages yet. Start the conversation!',
+                      style: TextStyle(color: Colors.black45),
+                    ),
+                  )
+                : ListView.builder(
+                    controller: scrollController,
+                    padding: const EdgeInsets.all(16),
+                    itemCount: groupMessages.length,
+                    itemBuilder: (context, index) {
+                      final message = groupMessages[index];
+                      final currentDate = _messageDate(message);
 
-                return Align(
-                  alignment: isMe
-                      ? Alignment.centerRight
-                      : Alignment.centerLeft,
-                  child: Container(
-                    constraints: BoxConstraints(
-                      maxWidth:
-                          MediaQuery.of(context).size.width * 0.75,
-                    ),
-                    margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isMe
-                          ? Colors.black
-                          : const Color(0xFFF0F0F0),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (!isMe)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 4),
-                            child: Text(
-                              message['sender'].toString(),
-                              style: const TextStyle(
-                                color: Colors.black87,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
+                      final showDate = index == 0 ||
+                          !_isSameDay(
+                            currentDate,
+                            _messageDate(groupMessages[index - 1]),
+                          );
+
+                      return Column(
+                        children: [
+                          if (showDate)
+                            _dateSeparator(
+                              _dateLabel(currentDate),
                             ),
-                          ),
-                        Text(
-                          message['text'].toString(),
-                          style: TextStyle(
-                            color: isMe ? Colors.white : Colors.black,
-                            fontSize: 15,
-                          ),
-                        ),
-                        const SizedBox(height: 5),
-                        Text(
-                          message['time'].toString(),
-                          style: TextStyle(
-                            color: isMe
-                                ? Colors.white70
-                                : Colors.black45,
-                            fontSize: 10,
-                          ),
-                        ),
-                      ],
-                    ),
+                          _messageBubble(message),
+                        ],
+                      );
+                    },
                   ),
-                );
-              },
-            ),
           ),
           SafeArea(
             top: false,
@@ -209,7 +338,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
                           content: Text(
-                            'Attachments will be added later.',
+                            'Attachments will be added in the media feature phase.',
                           ),
                         ),
                       );
