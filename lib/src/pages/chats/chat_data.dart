@@ -14,6 +14,12 @@ class ChatData extends ChangeNotifier {
 
   final Map<String, Map<String, dynamic>> directConversationData = {};
 
+  static const Set<String> validMessageStatuses = {
+    'sent',
+    'delivered',
+    'read',
+  };
+
   String addGroup({
     required String name,
     required List<String> members,
@@ -173,13 +179,7 @@ class ChatData extends ChangeNotifier {
     required int messageIndex,
     required String status,
   }) {
-    const validStatuses = {
-      'sent',
-      'delivered',
-      'read',
-    };
-
-    if (!validStatuses.contains(status)) return;
+    if (!validMessageStatuses.contains(status)) return;
 
     final messages = _directMessages[conversationId];
 
@@ -189,8 +189,35 @@ class ChatData extends ChangeNotifier {
       return;
     }
 
-    messages[messageIndex]['status'] = status;
+    final message = messages[messageIndex];
+
+    // Only messages sent by the current user have outgoing receipts.
+    if (message['isMe'] != true) return;
+
+    message['status'] = status;
 
     notifyListeners();
+  }
+
+  void markDirectMessageDelivered({
+    required String conversationId,
+    required int messageIndex,
+  }) {
+    updateMessageStatus(
+      conversationId: conversationId,
+      messageIndex: messageIndex,
+      status: 'delivered',
+    );
+  }
+
+  void markDirectMessageRead({
+    required String conversationId,
+    required int messageIndex,
+  }) {
+    updateMessageStatus(
+      conversationId: conversationId,
+      messageIndex: messageIndex,
+      status: 'read',
+    );
   }
 }
