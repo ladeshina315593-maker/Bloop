@@ -26,6 +26,10 @@ class _ChatConversationScreenState
 
   final ScrollController scrollController = ScrollController();
 
+  String? replyingToId;
+  String? replyingToText;
+  String? editingMessageId;
+
   String get conversationId => widget.username.toLowerCase();
 
   List<Map<String, dynamic>> get messages {
@@ -69,19 +73,39 @@ class _ChatConversationScreenState
 
     if (text.isEmpty) return;
 
+    if (editingMessageId != null) {
+      final success = ChatData.instance.editDirectMessage(
+        conversationId: conversationId,
+        messageId: editingMessageId!,
+        newText: text,
+      );
+
+      if (success) {
+        messageController.clear();
+        editingMessageId = null;
+        setState(() {});
+      }
+
+      return;
+    }
+
     ChatData.instance.addDirectMessage(
       conversationId: conversationId,
       text: text,
       time: TimeOfDay.now().format(context),
       isMe: true,
+      replyToId: replyingToId,
+      replyToText: replyingToText,
     );
 
     messageController.clear();
+    replyingToId = null;
+    replyingToText = null;
 
     setState(() {});
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (scrollController.hasClients) {
+      if (mounted && scrollController.hasClients) {
         scrollController.animateTo(
           scrollController.position.maxScrollExtent,
           duration: const Duration(milliseconds: 300),
@@ -91,12 +115,134 @@ class _ChatConversationScreenState
     });
   }
 
+  void startReply(Map<String, dynamic> message) {
+    setState(() {
+      replyingToId = message['id']?.toString();
+      replyingToText =
+          message['isDeleted'] == true
+              ? 'This message was deleted'
+              : message['text']?.toString() ?? '';
+      editingMessageId = null;
+      messageController.clear();
+    });
+  }
+
+  void startEdit(Map<String, dynamic> message) {
+    if (message['isMe'] != true ||
+        message['isDeleted'] == true) {
+      return;
+    }
+
+    setState(() {
+      editingMessageId = message['id']?.toString();
+      replyingToId = null;
+      replyingToText = null;
+      messageController.text = message['text']?.toString() ?? '';
+    });
+  }
+
+  Future<void> deleteMessage(
+    Map<String, dynamic> message,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: Colors.white,
+        title: const Text('Delete message?'),
+        content: const Text(
+          'This message will be replaced with a deletion notice.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text(
+              'Cancel',
+              style: TextStyle(color: Colors.black54),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text(
+              'Delete',
+              style: TextStyle(color: Colors.red),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    final success = ChatData.instance.deleteDirectMessage(
+      conversationId: conversationId,
+      messageId: message['id'].toString(),
+    );
+
+    if (success) {
+      setState(() {
+        if (editingMessageId == message['id']) {
+          editingMessageId = null;
+          messageController.clear();
+        }
+
+        if (replyingToId == message['id']) {
+          replyingToId = null;
+          replyingToText = null;
+        }
+      });
+    }
+  }
+
+  void showMessageActions(Map<String, dynamic> message) {
+    final isMe = message['isMe'] == true;
+    final isDeleted = message['isDeleted'] == true;
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.reply, color: Colors.black),
+              title: const Text('Reply'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                startReply(message);
+              },
+            ),
+            if (isMe && !isDeleted)
+              ListTile(
+                leading: const Icon(Icons.edit, color: Colors.black),
+                title: const Text('Edit message'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  startEdit(message);
+                },
+              ),
+            if (isMe && !isDeleted)
+              ListTile(
+                leading: const Icon(Icons.delete_outline, color: Colors.red),
+                title: const Text(
+                  'Delete message',
+                  style: TextStyle(color: Colors.red),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  deleteMessage(message);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   DateTime _messageDate(Map<String, dynamic> message) {
     final value = message['createdAt'];
 
-    if (value is DateTime) {
-      return value;
-    }
+    if (value is DateTime) return value;
 
     return DateTime.now();
   }
@@ -110,9 +256,7 @@ class _ChatConversationScreenState
   String _formatDateLabel(DateTime date) {
     final now = DateTime.now();
 
-    if (DateUtils.isSameDay(date, now)) {
-      return 'Today';
-    }
+    if (DateUtils.isSameDay(date, now)) return 'Today';
 
     final yesterday = now.subtract(const Duration(days: 1));
 
@@ -124,15 +268,15 @@ class _ChatConversationScreenState
   }
 
   bool _shouldShowDate(
-    List<Map<String, dynamic>> messages,
+    List<Map<String, dynamic>> items,
     int index,
   ) {
     if (index == 0) return true;
 
-    final currentDate = _messageDate(messages[index]);
-    final previousDate = _messageDate(messages[index - 1]);
-
-    return !DateUtils.isSameDay(currentDate, previousDate);
+    return !DateUtils.isSameDay(
+      _messageDate(items[index]),
+      _messageDate(items[index - 1]),
+    );
   }
 
   Widget _messageStatus(String status) {
@@ -143,15 +287,12 @@ class _ChatConversationScreenState
           size: 14,
           color: Colors.white60,
         );
-
       case 'read':
         return const Icon(
           Icons.done_all,
           size: 14,
           color: Colors.white,
         );
-
-      case 'sent':
       default:
         return const Icon(
           Icons.done,
@@ -159,6 +300,175 @@ class _ChatConversationScreenState
           color: Colors.white60,
         );
     }
+  }
+
+  Widget _messageBubble(Map<String, dynamic> message) {
+    final text = message['text']?.toString() ?? '';
+    final isMe = message['isMe'] == true;
+    final isDeleted = message['isDeleted'] == true;
+    final date = _messageDate(message);
+
+    final replyText = message['replyToText']?.toString();
+    final status = message['status']?.toString() ?? 'sent';
+
+    return GestureDetector(
+      onLongPress: () => showMessageActions(message),
+      child: Align(
+        alignment: isMe
+            ? Alignment.centerRight
+            : Alignment.centerLeft,
+        child: Container(
+          constraints: BoxConstraints(
+            maxWidth: MediaQuery.of(context).size.width * 0.78,
+          ),
+          margin: const EdgeInsets.only(bottom: 14),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 15,
+            vertical: 11,
+          ),
+          decoration: BoxDecoration(
+            color: isMe
+                ? Colors.black
+                : const Color(0xFFF1F1F1),
+            borderRadius: BorderRadius.only(
+              topLeft: const Radius.circular(18),
+              topRight: const Radius.circular(18),
+              bottomLeft: Radius.circular(isMe ? 18 : 4),
+              bottomRight: Radius.circular(isMe ? 4 : 18),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (replyText != null && replyText.isNotEmpty)
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: 9),
+                  padding: const EdgeInsets.all(9),
+                  decoration: BoxDecoration(
+                    color: isMe
+                        ? Colors.white.withValues(alpha: 0.13)
+                        : Colors.black.withValues(alpha: 0.06),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border(
+                      left: BorderSide(
+                        color: isMe ? Colors.white70 : Colors.black54,
+                        width: 3,
+                      ),
+                    ),
+                  ),
+                  child: Text(
+                    replyText,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: isMe ? Colors.white70 : Colors.black54,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+              Text(
+                text,
+                style: TextStyle(
+                  color: isMe ? Colors.white : Colors.black,
+                  fontSize: 14,
+                  height: 1.4,
+                  fontStyle: isDeleted ? FontStyle.italic : FontStyle.normal,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (message['isEdited'] == true && !isDeleted)
+                    const Padding(
+                      padding: EdgeInsets.only(right: 5),
+                      child: Text(
+                        'Edited',
+                        style: TextStyle(
+                          color: Colors.white60,
+                          fontSize: 9,
+                        ),
+                      ),
+                    ),
+                  Text(
+                    _formatMessageTime(date),
+                    style: TextStyle(
+                      color: isMe ? Colors.white60 : Colors.black45,
+                      fontSize: 9,
+                    ),
+                  ),
+                  if (isMe && !isDeleted) ...[
+                    const SizedBox(width: 4),
+                    _messageStatus(status),
+                  ],
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _composerNotice() {
+    final isEditing = editingMessageId != null;
+
+    if (!isEditing && replyingToId == null) {
+      return const SizedBox.shrink();
+    }
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 9),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: 8,
+      ),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF0F0F0),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isEditing ? 'Editing message' : 'Replying to message',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                if (!isEditing)
+                  Text(
+                    replyingToText ?? '',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.black54,
+                      fontSize: 11,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          IconButton(
+            onPressed: () {
+              setState(() {
+                replyingToId = null;
+                replyingToText = null;
+                editingMessageId = null;
+                messageController.clear();
+              });
+            },
+            icon: const Icon(Icons.close, size: 18),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -228,17 +538,11 @@ class _ChatConversationScreenState
         actions: [
           IconButton(
             onPressed: () {},
-            icon: const Icon(
-              Icons.call_outlined,
-              color: Colors.black,
-            ),
+            icon: const Icon(Icons.call_outlined, color: Colors.black),
           ),
           IconButton(
             onPressed: () {},
-            icon: const Icon(
-              Icons.more_vert,
-              color: Colors.black,
-            ),
+            icon: const Icon(Icons.more_vert, color: Colors.black),
           ),
         ],
       ),
@@ -259,10 +563,7 @@ class _ChatConversationScreenState
 
                 return Column(
                   children: [
-                    if (_shouldShowDate(
-                      conversationMessages,
-                      index,
-                    ))
+                    if (_shouldShowDate(conversationMessages, index))
                       Padding(
                         padding: const EdgeInsets.only(
                           top: 8,
@@ -287,12 +588,7 @@ class _ChatConversationScreenState
                           ),
                         ),
                       ),
-                    _messageBubble(
-                      text: message['text'].toString(),
-                      isMe: message['isMe'] as bool,
-                      time: _formatMessageTime(date),
-                      status: message['status']?.toString() ?? 'sent',
-                    ),
+                    _messageBubble(message),
                   ],
                 );
               },
@@ -308,135 +604,83 @@ class _ChatConversationScreenState
             decoration: const BoxDecoration(
               color: Colors.white,
               border: Border(
-                top: BorderSide(
-                  color: Color(0xFFEEEEEE),
-                ),
+                top: BorderSide(color: Color(0xFFEEEEEE)),
               ),
             ),
-            child: Row(
+            child: Column(
               children: [
-                IconButton(
-                  onPressed: () {},
-                  icon: const Icon(
-                    Icons.add_circle_outline,
-                    color: Colors.black,
-                    size: 25,
-                  ),
-                ),
-                Expanded(
-                  child: TextField(
-                    controller: messageController,
-                    minLines: 1,
-                    maxLines: 4,
-                    textCapitalization:
-                        TextCapitalization.sentences,
-                    onSubmitted: (_) => sendMessage(),
-                    decoration: InputDecoration(
-                      hintText: 'Write a message...',
-                      hintStyle: const TextStyle(
-                        color: Colors.grey,
-                        fontSize: 13,
-                      ),
-                      filled: true,
-                      fillColor: const Color(0xFFF5F5F5),
-                      contentPadding:
-                          const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(25),
-                        borderSide: BorderSide.none,
+                _composerNotice(),
+                Row(
+                  children: [
+                    IconButton(
+                      onPressed: () {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Media sharing will be added in the media feature stage.',
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(
+                        Icons.add_circle_outline,
+                        color: Colors.black,
+                        size: 25,
                       ),
                     ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                GestureDetector(
-                  onTap: sendMessage,
-                  child: Container(
-                    width: 45,
-                    height: 45,
-                    decoration: const BoxDecoration(
-                      color: Colors.black,
-                      shape: BoxShape.circle,
+                    Expanded(
+                      child: TextField(
+                        controller: messageController,
+                        minLines: 1,
+                        maxLines: 4,
+                        textCapitalization: TextCapitalization.sentences,
+                        onSubmitted: (_) => sendMessage(),
+                        decoration: InputDecoration(
+                          hintText: editingMessageId != null
+                              ? 'Edit your message...'
+                              : 'Write a message...',
+                          hintStyle: const TextStyle(
+                            color: Colors.grey,
+                            fontSize: 13,
+                          ),
+                          filled: true,
+                          fillColor: const Color(0xFFF5F5F5),
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(25),
+                            borderSide: BorderSide.none,
+                          ),
+                        ),
+                      ),
                     ),
-                    child: const Icon(
-                      Icons.send_rounded,
-                      color: Colors.white,
-                      size: 19,
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      onTap: sendMessage,
+                      child: Container(
+                        width: 45,
+                        height: 45,
+                        decoration: const BoxDecoration(
+                          color: Colors.black,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          editingMessageId != null
+                              ? Icons.check
+                              : Icons.send_rounded,
+                          color: Colors.white,
+                          size: 19,
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ],
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _messageBubble({
-    required String text,
-    required bool isMe,
-    required String time,
-    required String status,
-  }) {
-    return Align(
-      alignment:
-          isMe ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.of(context).size.width * 0.75,
-        ),
-        margin: const EdgeInsets.only(bottom: 14),
-        padding: const EdgeInsets.symmetric(
-          horizontal: 15,
-          vertical: 11,
-        ),
-        decoration: BoxDecoration(
-          color: isMe
-              ? Colors.black
-              : const Color(0xFFF1F1F1),
-          borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(18),
-            topRight: const Radius.circular(18),
-            bottomLeft: Radius.circular(isMe ? 18 : 4),
-            bottomRight: Radius.circular(isMe ? 4 : 18),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text(
-              text,
-              style: TextStyle(
-                color: isMe ? Colors.white : Colors.black,
-                fontSize: 14,
-                height: 1.4,
-              ),
-            ),
-            const SizedBox(height: 5),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  time,
-                  style: TextStyle(
-                    color: isMe
-                        ? Colors.white60
-                        : Colors.black45,
-                    fontSize: 9,
-                  ),
-                ),
-                if (isMe) ...[
-                  const SizedBox(width: 4),
-                  _messageStatus(status),
-                ],
-              ],
-            ),
-          ],
-        ),
       ),
     );
   }
