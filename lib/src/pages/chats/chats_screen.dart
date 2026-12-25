@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'chat_conversation_screen.dart';
 
 class ChatsScreen extends StatefulWidget {
   const ChatsScreen({super.key});
@@ -75,6 +76,19 @@ class _ChatsScreenState extends State<ChatsScreen> {
   void dispose() {
     searchController.dispose();
     super.dispose();
+  }
+
+  void openConversation(Map<String, dynamic> chat) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ChatConversationScreen(
+          name: chat['name'],
+          username: chat['username'],
+          avatar: chat['avatar'],
+        ),
+      ),
+    );
   }
 
   @override
@@ -196,7 +210,6 @@ class _ChatsScreenState extends State<ChatsScreen> {
                       ),
                       itemBuilder: (context, index) {
                         final chat = chats[index];
-
                         return _conversationTile(chat);
                       },
                     ),
@@ -235,14 +248,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
     final online = chat['online'] as bool;
 
     return InkWell(
-      onTap: () {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Chat with ${chat['name']} coming soon.'),
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      },
+      onTap: () => openConversation(chat),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 15),
         child: Row(
