@@ -72,16 +72,18 @@ class _ChatsScreenState extends State<ChatsScreen> {
 
     for (final original in conversations) {
       final chat = Map<String, dynamic>.from(original);
-      final username = chat['username'].toString().toLowerCase();
-      final conversationId = username;
+      final conversationId =
+          chat['username'].toString().toLowerCase();
 
       final latest =
-          ChatData.instance.directConversationData[conversationId];
+          ChatData.instance.directConversationData[
+              conversationId];
 
       if (latest != null) {
         chat['message'] = latest['message'];
         chat['time'] = latest['time'];
         chat['_lastUpdated'] = latest['lastUpdated'];
+        chat['unread'] = latest['unread'] ?? 0;
       }
 
       chats.add(chat);
@@ -311,7 +313,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
   }
 
   Widget _conversationTile(Map<String, dynamic> chat) {
-    final unread = chat['unread'] as int;
+    final unread = (chat['unread'] as int?) ?? 0;
     final online = chat['online'] == true;
     final isGroup = chat['isGroup'] == true;
 
