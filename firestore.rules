@@ -5,6 +5,7 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if request.auth != null;
       allow create, update: if request.auth != null
+        && request.auth.token.email_verified == true
         && request.auth.uid == userId
         && request.resource.data.uid == userId
         && request.resource.data.username.matches('^[a-z0-9_]{3,20}$')
@@ -15,6 +16,7 @@ service cloud.firestore {
     match /usernames/{name} {
       allow get: if request.auth != null;
       allow create, update: if request.auth != null
+        && request.auth.token.email_verified == true
         && (resource == null || resource.data.uid == request.auth.uid)
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.username == name

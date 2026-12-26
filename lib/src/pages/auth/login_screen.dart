@@ -1,10 +1,8 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
-import '../../app/main_screen.dart';
+import '../../app/auth_gate.dart';
 import '../../repositories/auth_repository.dart';
-import '../../repositories/profile_repository.dart';
-import 'country_select_screen.dart';
 
 class LoginScreen extends StatefulWidget {
 const LoginScreen({super.key});
@@ -64,24 +62,16 @@ Future<void> login() async {
   setState(() => isSubmitting = true);
 
   try {
-    final result = await AuthRepository().login(
+    await AuthRepository().login(
       email: emailController.text,
       password: passwordController.text,
     );
-    final profile = await ProfileRepository().getProfile(result.user!.uid);
     if (!mounted) return;
-    if (profile == null) {
-      Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => const CountrySelectScreen()),
-      );
-    } else {
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(builder: (_) => const MainScreen()),
-        (route) => false,
-      );
-    }
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (_) => const AuthGate()),
+      (route) => false,
+    );
   } on FirebaseException catch (e) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(

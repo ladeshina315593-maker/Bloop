@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../repositories/auth_repository.dart';
-import 'country_select_screen.dart';
+import '../../app/auth_gate.dart';
 
 class SignUpScreen extends StatefulWidget {
 const SignUpScreen({super.key});
@@ -70,10 +70,14 @@ Future<void> continueSignUp() async {
       email: emailController.text,
       password: passwordController.text,
     );
+    try {
+      await FirebaseAuth.instance.currentUser?.sendEmailVerification();
+    } catch (_) {}
     if (!mounted) return;
-    Navigator.push(
+    Navigator.pushAndRemoveUntil(
       context,
-      MaterialPageRoute(builder: (_) => const CountrySelectScreen()),
+      MaterialPageRoute(builder: (_) => const AuthGate()),
+      (route) => false,
     );
   } on FirebaseAuthException catch (e) {
     if (!mounted) return;

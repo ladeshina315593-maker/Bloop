@@ -1,3 +1,4 @@
+import 'src/app/auth_gate.dart';
 import 'src/pages/auth/login_screen.dart';
 import 'src/pages/auth/signup_screen.dart';
 
@@ -27,7 +28,7 @@ class WayvApp extends StatelessWidget {
         scaffoldBackgroundColor: Colors.white,
         useMaterial3: true,
       ),
-      home: const WelcomeScreen(),
+      home: const AuthGate(),
     );
   }
 }
