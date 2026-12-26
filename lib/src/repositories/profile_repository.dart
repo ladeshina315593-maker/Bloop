@@ -1,3 +1,4 @@
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../models/profile_model.dart';
@@ -30,6 +31,7 @@ class ProfileRepository {
     }
 
     final document = await _usernames.doc(normalized).get();
+
     return !document.exists;
   }
 
@@ -53,18 +55,21 @@ class ProfileRepository {
       String? oldUsername;
 
       if (userSnapshot.exists) {
-        final oldData = userSnapshot.data();
-        oldUsername = oldData?['username'] as String?;
+        oldUsername = userSnapshot.data()?['username'] as String?;
       }
 
       DocumentSnapshot<Map<String, dynamic>>? oldUsernameSnapshot;
       DocumentReference<Map<String, dynamic>>? oldUsernameRef;
 
-      if (oldUsername != null &&
-          oldUsername.isNotEmpty &&
-          oldUsername != username) {
-        oldUsernameRef = _usernames.doc(oldUsername);
-        oldUsernameSnapshot = await transaction.get(oldUsernameRef);
+      if (oldUsername != null && oldUsername.isNotEmpty) {
+        final normalizedOldUsername =
+            _normalizeUsername(oldUsername);
+
+        if (normalizedOldUsername != username) {
+          oldUsernameRef = _usernames.doc(normalizedOldUsername);
+          oldUsernameSnapshot =
+              await transaction.get(oldUsernameRef);
+        }
       }
 
       if (usernameSnapshot.exists) {
@@ -87,14 +92,18 @@ class ProfileRepository {
         fullName: profile.fullName.trim(),
         username: username,
         country: profile.country,
+        countryFlag: profile.countryFlag,
+        countryPhoneCode: profile.countryPhoneCode,
         bio: profile.bio.trim(),
         profilePictureUrl: profile.profilePictureUrl,
         backgroundUrl: profile.backgroundUrl,
         frameId: profile.frameId,
+        backgroundStyle: profile.backgroundStyle,
         createdAt: profile.createdAt,
       );
 
       transaction.set(userRef, updatedProfile.toMap());
+
       transaction.set(usernameRef, {
         'uid': profile.uid,
         'username': username,
@@ -110,5 +119,33 @@ class ProfileRepository {
     }
 
     return ProfileModel.fromMap(snapshot.data()!);
+  }
+
+  Future<void> deleteProfile(String uid) async {
+    final userRef = _users.doc(uid);
+
+    await _firestore.runTransaction((transaction) async {
+      final userSnapshot = await transaction.get(userRef);
+
+      if (!userSnapshot.exists) return;
+
+      final username =
+          userSnapshot.data()?['username'] as String?;
+
+      if (username != null && username.isNotEmpty) {
+        final usernameRef =
+            _usernames.doc(_normalizeUsername(username));
+
+        final usernameSnapshot =
+            await transaction.get(usernameRef);
+
+        if (usernameSnapshot.exists &&
+            usernameSnapshot.data()?['uid'] == uid) {
+          transaction.delete(usernameRef);
+        }
+      }
+
+      transaction.delete(userRef);
+    });
   }
 }
