@@ -6,10 +6,14 @@ import 'package:image_picker/image_picker.dart';
 
 class CreateProfileScreen extends StatefulWidget {
   final String selectedCountry;
+  final String selectedCountryFlag;
+  final String selectedCountryPhoneCode;
 
   const CreateProfileScreen({
     super.key,
     required this.selectedCountry,
+    required this.selectedCountryFlag,
+    required this.selectedCountryPhoneCode,
   });
 
   @override
@@ -182,8 +186,6 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
               ),
             ),
           ),
-
-          // Selected decorative frame.
           Positioned.fill(
             child: IgnorePointer(
               child: Image.asset(
@@ -227,7 +229,6 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
             padding: const EdgeInsets.only(bottom: 15),
             child: buildProfilePicture(size: 145),
           ),
-
           Positioned(
             bottom: 18,
             child: Text(
@@ -486,6 +487,58 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
     );
   }
 
+  // Displays the selected country, flag and international dialling code.
+  Widget buildCountryDisplay() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(17),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF7F7F7),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: const Color(0xFFE5E5E5),
+        ),
+      ),
+      child: Row(
+        children: [
+          Text(
+            widget.selectedCountryFlag,
+            style: const TextStyle(fontSize: 28),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  widget.selectedCountry,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    color: Colors.black,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  widget.selectedCountryPhoneCode,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: Colors.black54,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Icon(
+            Icons.check_circle,
+            color: Colors.black,
+            size: 20,
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -639,36 +692,7 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
 
                 sectionTitle('Your country'),
 
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(17),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF7F7F7),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: const Color(0xFFE5E5E5),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.public,
-                        color: Colors.black54,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          widget.selectedCountry,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            color: Colors.black,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                buildCountryDisplay(),
 
                 const SizedBox(height: 32),
 
