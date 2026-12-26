@@ -3,6 +3,10 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
+import '../../models/profile_model.dart';
+import '../../repositories/profile_repository.dart';
 
 class CreateProfileScreen extends StatefulWidget {
   final String selectedCountry;
@@ -477,14 +481,40 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
     return null;
   }
 
-  void continueProfile() {
-    if (!_formKey.currentState!.validate()) {
+  Future<void> continueProfile() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      showMessage('Please sign in first.');
       return;
     }
 
-    showMessage(
-      'Profile details are ready. Firebase saving will be connected next.',
-    );
+    setState(() => isLoading = true);
+
+    try {
+      await ProfileRepository().saveProfile(
+        ProfileModel(
+          uid: user.uid,
+          fullName: nameController.text,
+          username: usernameController.text,
+          country: widget.selectedCountry,
+          countryFlag: widget.selectedCountryFlag,
+          countryPhoneCode: widget.selectedCountryPhoneCode,
+          frameId: frameNames[selectedFrame].toLowerCase().replaceAll(' ', '_'),
+          backgroundStyle: 'style_$selectedBackground',
+          createdAt: DateTime.now(),
+        ),
+      );
+      if (mounted) showMessage('Profile saved!');
+    } on StateError catch (e) {
+      if (mounted) showMessage(e.message);
+    } catch (e) {
+      debugPrint('Profile save failed: $e');
+      if (mounted) showMessage('Could not save your profile. Please try again.');
+    } finally {
+      if (mounted) setState(() => isLoading = false);
+    }
   }
 
   // Displays the selected country, flag and international dialling code.
