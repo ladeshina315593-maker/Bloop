@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../../app/main_screen.dart';
 import '../../models/profile_model.dart';
 import '../../repositories/profile_repository.dart';
 
@@ -506,7 +507,13 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
           createdAt: DateTime.now(),
         ),
       );
-      if (mounted) showMessage('Profile saved!');
+      if (mounted) {
+        Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const MainScreen()),
+        (route) => false,
+      );
+      }
     } on StateError catch (e) {
       if (mounted) showMessage(e.message);
     } catch (e) {

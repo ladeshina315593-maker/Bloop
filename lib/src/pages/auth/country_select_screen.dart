@@ -63,6 +63,8 @@ class _CountrySelectScreenState extends State<CountrySelectScreen> {
       MaterialPageRoute(
         builder: (context) => CreateProfileScreen(
           selectedCountry: selectedCountry!.name,
+          selectedCountryFlag: selectedCountry!.flagEmoji,
+          selectedCountryPhoneCode: selectedCountry!.phoneCode,
         ),
       ),
     );

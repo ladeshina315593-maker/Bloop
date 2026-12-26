@@ -1,4 +1,10 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+
+import '../../app/main_screen.dart';
+import '../../repositories/auth_repository.dart';
+import '../../repositories/profile_repository.dart';
+import 'country_select_screen.dart';
 
 class LoginScreen extends StatefulWidget {
 const LoginScreen({super.key});
@@ -52,25 +58,38 @@ return null;
 
 }
 
-void login() {
-FocusScope.of(context).unfocus();
+Future<void> login() async {
+  FocusScope.of(context).unfocus();
+  if (isSubmitting || !_formKey.currentState!.validate()) return;
+  setState(() => isSubmitting = true);
 
-if (!_formKey.currentState!.validate()) {
-  return;
-}
-
-ScaffoldMessenger.of(context)
-  ..hideCurrentSnackBar()
-  ..showSnackBar(
-    const SnackBar(
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: black,
-      content: Text(
-        'Sign-in requires account authentication. Your details have not been sent or saved.',
-      ),
-    ),
-  );
-
+  try {
+    final result = await AuthRepository().login(
+      email: emailController.text,
+      password: passwordController.text,
+    );
+    final profile = await ProfileRepository().getProfile(result.user!.uid);
+    if (!mounted) return;
+    if (profile == null) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const CountrySelectScreen()),
+      );
+    } else {
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const MainScreen()),
+        (route) => false,
+      );
+    }
+  } on FirebaseException catch (e) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(e.message ?? 'Could not sign you in.')),
+    );
+  } finally {
+    if (mounted) setState(() => isSubmitting = false);
+  }
 }
 
 InputDecoration fieldDecoration({

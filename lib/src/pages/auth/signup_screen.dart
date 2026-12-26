@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import '../../repositories/auth_repository.dart';
 import 'country_select_screen.dart';
 
 class SignUpScreen extends StatefulWidget {
@@ -56,20 +58,31 @@ return null;
 
 }
 
-void continueSignUp() {
-FocusScope.of(context).unfocus();
+bool isBusy = false;
 
-if (!_formKey.currentState!.validate()) {
-  return;
-}
+Future<void> continueSignUp() async {
+  FocusScope.of(context).unfocus();
+  if (isBusy || !_formKey.currentState!.validate()) return;
+  isBusy = true;
 
-Navigator.push(
-  context,
-  MaterialPageRoute(
-    builder: (_) => const CountrySelectScreen(),
-  ),
-);
-
+  try {
+    await AuthRepository().register(
+      email: emailController.text,
+      password: passwordController.text,
+    );
+    if (!mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const CountrySelectScreen()),
+    );
+  } on FirebaseAuthException catch (e) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(e.message ?? 'Could not create your account.')),
+    );
+  } finally {
+    isBusy = false;
+  }
 }
 
 InputDecoration fieldDecoration({
