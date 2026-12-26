@@ -1,5 +1,29 @@
 {
   "storage": {
     "rules": "storage.rules"
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "bluu-84085",
+          "appId": "1:526593387603:android:5a52d713197497653feaa6",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "bluu-84085",
+          "configurations": {
+            "android": "1:526593387603:android:5a52d713197497653feaa6",
+            "ios": "1:526593387603:ios:3f5ad6e19e1f642e3feaa6",
+            "web": "1:526593387603:web:d208e6cc23b0dd0d3feaa6"
+          }
+        }
+      }
+    }
+  },
+  "firestore": {
+    "rules": "firestore.rules"
   }
 }
