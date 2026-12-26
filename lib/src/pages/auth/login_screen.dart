@@ -82,6 +82,26 @@ Future<void> login() async {
   }
 }
 
+Future<void> forgotPassword() async {
+  final messenger = ScaffoldMessenger.of(context);
+  if (validateEmail(emailController.text) != null) {
+    messenger.showSnackBar(
+      const SnackBar(content: Text('Type your email above first.')),
+    );
+    return;
+  }
+  try {
+    await AuthRepository().sendPasswordResetEmail(emailController.text);
+    messenger.showSnackBar(const SnackBar(
+      content: Text('If that account exists, a reset email is on its way.'),
+    ));
+  } on FirebaseException catch (e) {
+    messenger.showSnackBar(
+      SnackBar(content: Text(e.message ?? 'Could not send the email.')),
+    );
+  }
+}
+
 InputDecoration fieldDecoration({
 required String hint,
 required IconData icon,
@@ -258,6 +278,13 @@ fixedSize: const Size(46, 46),
                   ),
                 ),
 
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: forgotPassword,
+                    child: const Text('Forgot password?'),
+                  ),
+                ),
                 const SizedBox(height: 34),
 
                 SizedBox(

@@ -1,5 +1,8 @@
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+
+import '../../main.dart';
 
 import '../widgets/bottom_navigation.dart';
 import '../pages/home/home_screen.dart';
@@ -67,12 +70,34 @@ class WayvMapPlaceholder extends StatelessWidget {
 class WayvProfilePlaceholder extends StatelessWidget {
   const WayvProfilePlaceholder({super.key});
 
+  Future<void> logOut(BuildContext context) async {
+    await FirebaseAuth.instance.signOut();
+    if (!context.mounted) return;
+    Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const WelcomeScreen()),
+      (route) => false,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return const _PlaceholderPage(
-      icon: Icons.person_rounded,
-      title: 'WAYV Profile',
-      subtitle: 'Your identity. Your world.',
+    return SafeArea(
+      child: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.person_rounded, size: 65, color: Colors.black),
+            const SizedBox(height: 20),
+            Text(FirebaseAuth.instance.currentUser?.email ?? 'WAYV Profile'),
+            const SizedBox(height: 24),
+            OutlinedButton.icon(
+              onPressed: () => logOut(context),
+              icon: const Icon(Icons.logout),
+              label: const Text('Log out'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
