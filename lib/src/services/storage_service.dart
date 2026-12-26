@@ -1,3 +1,4 @@
+
 import 'dart:io';
 
 import 'package:firebase_storage/firebase_storage.dart';
@@ -46,17 +47,24 @@ class StorageService {
       throw Exception('The selected image does not exist.');
     }
 
-    final extension = path.endsWith('.png') ? 'png' : 'jpeg';
+    final extension = path.split('.').last.toLowerCase();
+
+    final contentType = switch (extension) {
+      'png' => 'image/png',
+      'webp' => 'image/webp',
+      'jpg' || 'jpeg' => 'image/jpeg',
+      _ => 'application/octet-stream',
+    };
 
     final reference = _storage.ref().child(path);
 
     final metadata = SettableMetadata(
-      contentType: extension == 'png' ? 'image/png' : 'image/jpeg',
+      contentType: contentType,
     );
 
     final snapshot = await reference.putFile(image, metadata);
 
-    return await snapshot.ref.getDownloadURL();
+    return snapshot.ref.getDownloadURL();
   }
 
   Future<void> deleteFile(String path) async {
