@@ -16,7 +16,7 @@ class _CountrySelectScreenState extends State<CountrySelectScreen> {
   void openCountryPicker() {
     showCountryPicker(
       context: context,
-      showPhoneCode: false,
+      showPhoneCode: true,
       showWorldWide: false,
       countryListTheme: CountryListThemeData(
         backgroundColor: Colors.white,
@@ -131,7 +131,7 @@ class _CountrySelectScreenState extends State<CountrySelectScreen> {
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 16,
-                    vertical: 19,
+                    vertical: 16,
                   ),
                   decoration: BoxDecoration(
                     color: const Color(0xFFF7F7F7),
@@ -142,29 +142,61 @@ class _CountrySelectScreenState extends State<CountrySelectScreen> {
                   ),
                   child: Row(
                     children: [
-                      if (selectedCountry != null) ...[
-                        Text(
-                          selectedCountry!.flagEmoji,
-                          style: const TextStyle(fontSize: 23),
+                      Container(
+                        width: 46,
+                        height: 46,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(12),
                         ),
-                        const SizedBox(width: 12),
-                      ] else ...[
-                        const Icon(
-                          Icons.public,
-                          color: Colors.black54,
+                        child: Center(
+                          child: selectedCountry != null
+                              ? Text(
+                                  selectedCountry!.flagEmoji,
+                                  style: const TextStyle(
+                                    fontSize: 27,
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.public,
+                                  color: Colors.black54,
+                                  size: 24,
+                                ),
                         ),
-                        const SizedBox(width: 12),
-                      ],
+                      ),
+
+                      const SizedBox(width: 13),
 
                       Expanded(
-                        child: Text(
-                          selectedCountry?.name ?? 'Choose your country',
-                          style: TextStyle(
-                            fontSize: 15,
-                            color: selectedCountry == null
-                                ? Colors.black45
-                                : Colors.black,
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              selectedCountry?.name ??
+                                  'Choose your country',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: selectedCountry != null
+                                    ? FontWeight.w600
+                                    : FontWeight.w400,
+                                color: selectedCountry == null
+                                    ? Colors.black45
+                                    : Colors.black,
+                              ),
+                            ),
+
+                            if (selectedCountry != null) ...[
+                              const SizedBox(height: 5),
+                              Text(
+                                '+${selectedCountry!.phoneCode}',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: Colors.black54,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
 
@@ -176,6 +208,20 @@ class _CountrySelectScreenState extends State<CountrySelectScreen> {
                   ),
                 ),
               ),
+
+              if (selectedCountry != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  '${selectedCountry!.flagEmoji} '
+                  '${selectedCountry!.name} '
+                  '(+${selectedCountry!.phoneCode}) selected',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Colors.black87,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
 
               const SizedBox(height: 12),
 
