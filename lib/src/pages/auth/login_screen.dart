@@ -1,270 +1,309 @@
 import 'package:flutter/material.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+const LoginScreen({super.key});
 
-  @override
-  State<LoginScreen> createState() => _LoginScreenState();
+@override
+State<LoginScreen> createState() => _LoginScreenState();
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final TextEditingController emailController = TextEditingController();
-  final TextEditingController passwordController = TextEditingController();
+final _formKey = GlobalKey<FormState>();
+final emailController = TextEditingController();
+final passwordController = TextEditingController();
 
-  bool hidePassword = true;
+bool hidePassword = true;
+bool isSubmitting = false;
 
-  @override
-  void dispose() {
-    emailController.dispose();
-    passwordController.dispose();
-    super.dispose();
-  }
+static const Color black = Color(0xFF090909);
+static const Color muted = Color(0xFF777777);
 
-  void login() {
-    final email = emailController.text.trim();
-    final password = passwordController.text;
+@override
+void dispose() {
+emailController.dispose();
+passwordController.dispose();
+super.dispose();
+}
 
-    if (!email.toLowerCase().endsWith('@gmail.com')) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter a valid Gmail address.'),
-        ),
-      );
-      return;
-    }
+String? validateEmail(String? value) {
+final email = value?.trim() ?? '';
 
-    if (password.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter your password.'),
-        ),
-      );
-      return;
-    }
+if (email.isEmpty) {
+  return 'Please enter your email address.';
+}
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Login is not connected yet.'),
+final emailPattern =
+    RegExp(r'^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$');
+
+if (!emailPattern.hasMatch(email)) {
+  return 'Please enter a valid email address.';
+}
+
+return null;
+
+}
+
+String? validatePassword(String? value) {
+if (value == null || value.isEmpty) {
+return 'Please enter your password.';
+}
+
+return null;
+
+}
+
+void login() {
+FocusScope.of(context).unfocus();
+
+if (!_formKey.currentState!.validate()) {
+  return;
+}
+
+ScaffoldMessenger.of(context)
+  ..hideCurrentSnackBar()
+  ..showSnackBar(
+    const SnackBar(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: black,
+      content: Text(
+        'Sign-in requires account authentication. Your details have not been sent or saved.',
       ),
-    );
-  }
+    ),
+  );
 
-  InputDecoration fieldDecoration(String hint) {
-    return InputDecoration(
-      hintText: hint,
-      hintStyle: const TextStyle(color: Colors.black38),
-      filled: true,
-      fillColor: const Color(0xFFF7F7F7),
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: 18,
-        vertical: 18,
-      ),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide.none,
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFFE5E5E5)),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Colors.black, width: 1.2),
-      ),
-    );
-  }
+}
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.black),
-          onPressed: () => Navigator.pop(context),
-        ),
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 26),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(height: 35),
+InputDecoration fieldDecoration({
+required String hint,
+required IconData icon,
+Widget? suffix,
+}) {
+return InputDecoration(
+hintText: hint,
+hintStyle: const TextStyle(color: Color(0xFFAAAAAA)),
+prefixIcon: Icon(icon, color: muted, size: 21),
+suffixIcon: suffix,
+filled: true,
+fillColor: const Color(0xFFF7F7F7),
+contentPadding: const EdgeInsets.symmetric(
+horizontal: 18,
+vertical: 19,
+),
+border: OutlineInputBorder(
+borderRadius: BorderRadius.circular(16),
+borderSide: BorderSide.none,
+),
+enabledBorder: OutlineInputBorder(
+borderRadius: BorderRadius.circular(16),
+borderSide: const BorderSide(color: Color(0xFFEEEEEE)),
+),
+focusedBorder: OutlineInputBorder(
+borderRadius: BorderRadius.circular(16),
+borderSide: const BorderSide(color: black, width: 1.3),
+),
+errorBorder: OutlineInputBorder(
+borderRadius: BorderRadius.circular(16),
+borderSide: const BorderSide(color: Colors.redAccent),
+),
+focusedErrorBorder: OutlineInputBorder(
+borderRadius: BorderRadius.circular(16),
+borderSide: const BorderSide(color: Colors.redAccent, width: 1.3),
+),
+);
+}
 
-              const Text(
-                'Welcome Back',
-                style: TextStyle(
-                  fontSize: 30,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black,
-                ),
-              ),
+@override
+Widget build(BuildContext context) {
+return Scaffold(
+backgroundColor: Colors.white,
+body: SafeArea(
+child: Stack(
+children: [
+Positioned(
+top: -100,
+right: -100,
+child: Container(
+width: 240,
+height: 240,
+decoration: const BoxDecoration(
+color: Color(0xFFF7F7F7),
+shape: BoxShape.circle,
+),
+),
+),
+SingleChildScrollView(
+physics: const BouncingScrollPhysics(),
+padding: const EdgeInsets.fromLTRB(26, 12, 26, 30),
+child: Form(
+key: _formKey,
+child: Column(
+crossAxisAlignment: CrossAxisAlignment.start,
+children: [
+IconButton(
+onPressed: () => Navigator.pop(context),
+icon: const Icon(
+Icons.arrow_back_rounded,
+color: black,
+),
+style: IconButton.styleFrom(
+backgroundColor: const Color(0xFFF5F5F5),
+fixedSize: const Size(46, 46),
+),
+),
 
-              const SizedBox(height: 10),
+                const SizedBox(height: 43),
 
-              const Text(
-                'Log in to continue your WAYV journey.',
-                style: TextStyle(
-                  fontSize: 15,
-                  color: Colors.black54,
-                ),
-              ),
-
-              const SizedBox(height: 40),
-
-              const Text(
-                'Gmail address',
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 14,
-                ),
-              ),
-
-              const SizedBox(height: 10),
-
-              TextField(
-                controller: emailController,
-                keyboardType: TextInputType.emailAddress,
-                textInputAction: TextInputAction.next,
-                decoration: fieldDecoration('example@gmail.com').copyWith(
-                  prefixIcon: const Icon(
-                    Icons.email_outlined,
-                    color: Colors.black54,
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 24),
-
-              const Text(
-                'Password',
-                style: TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 14,
-                ),
-              ),
-
-              const SizedBox(height: 10),
-
-              TextField(
-                controller: passwordController,
-                obscureText: hidePassword,
-                textInputAction: TextInputAction.done,
-                decoration: fieldDecoration('Enter your password').copyWith(
-                  prefixIcon: const Icon(
-                    Icons.lock_outline,
-                    color: Colors.black54,
-                  ),
-                  suffixIcon: IconButton(
-                    onPressed: () {
-                      setState(() {
-                        hidePassword = !hidePassword;
-                      });
-                    },
-                    icon: Icon(
-                      hidePassword
-                          ? Icons.visibility_off_outlined
-                          : Icons.visibility_outlined,
-                      color: Colors.black54,
-                    ),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 10),
-
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Password recovery coming soon.'),
-                      ),
-                    );
-                  },
-                  child: const Text(
-                    'Forgot Password?',
-                    style: TextStyle(color: Colors.black),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 24),
-
-              SizedBox(
-                width: double.infinity,
-                height: 54,
-                child: ElevatedButton(
-                  onPressed: login,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.black,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  child: const Text(
-                    'Login',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 45),
-
-              const Center(
-                child: Text(
-                  'By continuing, you agree to our',
+                const Text(
+                  'WELCOME BACK',
                   style: TextStyle(
-                    color: Colors.black54,
-                    fontSize: 12,
+                    color: muted,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 2.5,
                   ),
                 ),
-              ),
 
-              const SizedBox(height: 4),
+                const SizedBox(height: 13),
 
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  TextButton(
-                    onPressed: () {},
-                    child: const Text(
-                      'Terms & Conditions',
-                      style: TextStyle(
-                        color: Colors.black,
-                        fontSize: 12,
+                const Text(
+                  'Good to see you.',
+                  style: TextStyle(
+                    color: black,
+                    fontSize: 31,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -1,
+                  ),
+                ),
+
+                const SizedBox(height: 12),
+
+                const Text(
+                  'Sign in to continue your WAYV journey.',
+                  style: TextStyle(
+                    color: muted,
+                    fontSize: 14,
+                    height: 1.6,
+                  ),
+                ),
+
+                const SizedBox(height: 43),
+
+                const Text(
+                  'Email address',
+                  style: TextStyle(
+                    color: black,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+
+                const SizedBox(height: 11),
+
+                TextFormField(
+                  controller: emailController,
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.next,
+                  autocorrect: false,
+                  validator: validateEmail,
+                  decoration: fieldDecoration(
+                    hint: 'Enter your email address',
+                    icon: Icons.email_outlined,
+                  ),
+                ),
+
+                const SizedBox(height: 25),
+
+                const Text(
+                  'Password',
+                  style: TextStyle(
+                    color: black,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+
+                const SizedBox(height: 11),
+
+                TextFormField(
+                  controller: passwordController,
+                  obscureText: hidePassword,
+                  textInputAction: TextInputAction.done,
+                  validator: validatePassword,
+                  onFieldSubmitted: (_) => login(),
+                  decoration: fieldDecoration(
+                    hint: 'Enter your password',
+                    icon: Icons.lock_outline_rounded,
+                    suffix: IconButton(
+                      onPressed: () {
+                        setState(() {
+                          hidePassword = !hidePassword;
+                        });
+                      },
+                      icon: Icon(
+                        hidePassword
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                        color: muted,
                       ),
                     ),
                   ),
-                  const Text(
-                    '•',
-                    style: TextStyle(color: Colors.black38),
-                  ),
-                  TextButton(
-                    onPressed: () {},
-                    child: const Text(
-                      'Privacy Policy',
-                      style: TextStyle(
-                        color: Colors.black,
-                        fontSize: 12,
+                ),
+
+                const SizedBox(height: 34),
+
+                SizedBox(
+                  width: double.infinity,
+                  height: 59,
+                  child: ElevatedButton(
+                    onPressed: isSubmitting ? null : login,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: black,
+                      foregroundColor: Colors.white,
+                      disabledBackgroundColor: Colors.black54,
+                      elevation: 4,
+                      shadowColor: Colors.black.withValues(alpha: 0.15),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(17),
                       ),
                     ),
+                    child: const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          'Sign in',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        SizedBox(width: 10),
+                        Icon(Icons.arrow_forward_rounded, size: 19),
+                      ],
+                    ),
                   ),
-                ],
-              ),
-            ],
+                ),
+
+                const SizedBox(height: 27),
+
+                const Center(
+                  child: Text(
+                    'WAYV',
+                    style: TextStyle(
+                      color: Color(0xFFAAAAAA),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 4,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-      ),
-    );
-  }
+      ],
+    ),
+  ),
+);
+
+}
 }
