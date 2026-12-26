@@ -1,3 +1,4 @@
+
 name: bloop
 description: "WAYV - Connect with the world."
 publish_to: 'none'
@@ -5,37 +6,36 @@ publish_to: 'none'
 version: 1.0.0+1
 
 environment:
-sdk: ^3.13.5
+  sdk: ^3.13.5
 
 dependencies:
-flutter:
-sdk: flutter
+  flutter:
+    sdk: flutter
 
-cupertino_icons: ^1.0.8
-supabase_flutter: ^2.18.3
-firebase_core: ^5.1.0
-firebase_auth: ^7.0.1
-cloud_firestore: ^7.1.0
-firebase_storage: ^14.0.1
-country_picker: ^2.0.28
-image_picker: ^1.2.4
+  cupertino_icons: ^1.0.8
+  supabase_flutter: ^2.18.3
+  firebase_core: ^5.1.0
+  firebase_auth: ^7.0.1
+  cloud_firestore: ^7.1.0
+  firebase_storage: ^14.0.1
+  country_picker: ^2.0.28
+  image_picker: ^1.2.4
 
 dev_dependencies:
-flutter_test:
-sdk: flutter
+  flutter_test:
+    sdk: flutter
 
-flutter_lints: ^6.0.0
-flutter_launcher_icons: ^0.14.4
+  flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
 
 flutter:
-uses-material-design: true
+  uses-material-design: true
 
-assets:
-- assets/images/
-- assets/images/wayv_app icon.png/wayv_original_icon.png
+  assets:
+    - assets/images/
 
 flutter_launcher_icons:
-android: true
-ios: true
-image_path: "assets/images/wayv_app icon.png/wayv_original_icon.png"
-min_sdk_android: 21
+  android: true
+  ios: true
+  image_path: "assets/images/wayv_app icon.png/wayv_original_icon.png"
+  min_sdk_android: 21
