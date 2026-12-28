@@ -9,6 +9,7 @@ import '../../models/profile_model.dart';
 import '../../repositories/profile_repository.dart';
 import 'settings_screen.dart';
 import 'edit_profile_screen.dart';
+import 'user_profile_screen.dart' show FollowCount;
 import '../posts/posts.dart';
 import '../home/home_screen.dart' show WayvPostCard;
 
@@ -400,9 +401,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: _StatItem(count: '${_posts.length}', label: 'Posts'),
           ),
           line,
-          const Expanded(child: _StatItem(count: '0', label: 'Followers')),
+          Expanded(
+            child: FollowCount(
+              uid: _profile!.uid,
+              kind: 'followers',
+              label: 'Followers',
+            ),
+          ),
           line,
-          const Expanded(child: _StatItem(count: '0', label: 'Following')),
+          Expanded(
+            child: FollowCount(
+              uid: _profile!.uid,
+              kind: 'following',
+              label: 'Following',
+            ),
+          ),
         ],
       ),
     );
