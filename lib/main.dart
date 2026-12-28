@@ -57,22 +57,10 @@ class WelcomeScreen extends StatelessWidget {
               const Spacer(flex: 4),
 
               Image.asset(
-                'assets/images/wayv_app_icon.jpg',
-                width: 190,
-                height: 190,
+                'assets/images/wayv_app icon.png/wayv_original_icon.png',
+                width: 260,
+                height: 260,
                 fit: BoxFit.contain,
-              ),
-
-              const SizedBox(height: 18),
-
-              const Text(
-                'WAYV',
-                style: TextStyle(
-                  fontSize: 30,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 6,
-                  color: Colors.black,
-                ),
               ),
 
               const Spacer(flex: 4),
@@ -81,7 +69,10 @@ class WelcomeScreen extends StatelessWidget {
                 width: double.infinity,
                 height: 56,
                 child: ElevatedButton(
-                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LoginScreen())),
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const LoginScreen()),
+                  ),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.black,
                     foregroundColor: Colors.white,
@@ -106,7 +97,10 @@ class WelcomeScreen extends StatelessWidget {
                 width: double.infinity,
                 height: 56,
                 child: OutlinedButton(
-                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SignUpScreen())),
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const SignUpScreen()),
+                  ),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: Colors.black,
                     side: const BorderSide(
@@ -145,12 +139,10 @@ class WelcomeScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-
                   const Text(
                     '•',
                     style: TextStyle(color: Colors.black38),
                   ),
-
                   TextButton(
                     onPressed: () => showNotice(
                       context,
