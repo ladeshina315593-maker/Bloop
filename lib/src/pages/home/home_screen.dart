@@ -1,8 +1,25 @@
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
-class HomeScreen extends StatelessWidget {
+import '../posts/posts.dart';
+
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  final Stream<List<Post>> _posts = PostRepository().latest();
+
+  void _newPost() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const CreatePostScreen()),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -75,7 +92,9 @@ class HomeScreen extends StatelessWidget {
                     const SizedBox(height: 20),
 
                     // CREATE POST
-                    Container(
+                    GestureDetector(
+                      onTap: _newPost,
+                      child: Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
                         color: const Color(0xFFF7F7F7),
@@ -102,13 +121,14 @@ class HomeScreen extends StatelessWidget {
                             ),
                           ),
                           IconButton(
-                            onPressed: () {},
+                            onPressed: _newPost,
                             icon: const Icon(
                               Icons.add_photo_alternate_outlined,
                               color: Colors.black,
                             ),
                           ),
                         ],
+                      ),
                       ),
                     ),
                     const SizedBox(height: 22),
@@ -126,41 +146,41 @@ class HomeScreen extends StatelessWidget {
             ),
 
             // POSTS FEED
-            SliverList(
-              delegate: SliverChildListDelegate([
-                const WayvPostCard(
-                  username: 'wayv.world',
-                  location: 'Worldwide',
-                  caption:
-                      'Every corner of the world has a story to tell. 🌍',
-                  likes: '2.4K',
-                  comments: '128',
-                  postIcon: Icons.public,
-                  postLabel: 'EXPLORE THE WORLD',
-                ),
+            StreamBuilder<List<Post>>(
+              stream: _posts,
+              builder: (context, snapshot) {
+                final posts = snapshot.data;
 
-                const WayvPostCard(
-                  username: 'creative.minds',
-                  location: 'Creative community',
-                  caption:
-                      'Create memories. Share moments. Connect with people.',
-                  likes: '856',
-                  comments: '64',
-                  postIcon: Icons.auto_awesome,
-                  postLabel: 'BE CREATIVE',
-                ),
+                if (posts == null || posts.isEmpty) {
+                  return SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.all(40),
+                      child: Center(
+                        child: snapshot.hasError
+                            ? const Text('Could not load posts')
+                            : posts == null
+                                ? const CircularProgressIndicator(
+                                    color: Colors.black,
+                                  )
+                                : const Text(
+                                    'No posts yet. Be the first!',
+                                    style: TextStyle(color: Colors.black45),
+                                  ),
+                      ),
+                    ),
+                  );
+                }
 
-                const WayvPostCard(
-                  username: 'travel.diaries',
-                  location: 'Around the world',
-                  caption:
-                      'New places, new experiences and endless possibilities.',
-                  likes: '1.2K',
-                  comments: '93',
-                  postIcon: Icons.flight_takeoff,
-                  postLabel: 'YOUR NEXT ADVENTURE',
-                ),
-              ]),
+                return SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) => WayvPostCard(
+                      key: ValueKey(posts[index].id),
+                      post: posts[index],
+                    ),
+                    childCount: posts.length,
+                  ),
+                );
+              },
             ),
 
             const SliverToBoxAdapter(
@@ -176,24 +196,34 @@ class HomeScreen extends StatelessWidget {
 // WAYV POST CARD
 
 class WayvPostCard extends StatelessWidget {
-  final String username;
-  final String location;
-  final String caption;
-  final String likes;
-  final String comments;
-  final IconData postIcon;
-  final String postLabel;
+  final Post post;
 
-  const WayvPostCard({
-    super.key,
-    required this.username,
-    required this.location,
-    required this.caption,
-    required this.likes,
-    required this.comments,
-    required this.postIcon,
-    required this.postLabel,
-  });
+  const WayvPostCard({super.key, required this.post});
+
+  String get _date {
+    final d = post.createdAt;
+    return '${d.day}/${d.month}/${d.year}';
+  }
+
+  Future<void> _confirmDelete(BuildContext context) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Delete this post?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Delete', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+    if (yes == true) await PostRepository().delete(post);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -210,13 +240,15 @@ class WayvPostCard extends StatelessWidget {
             ),
             child: Row(
               children: [
-                const CircleAvatar(
+                CircleAvatar(
                   radius: 21,
-                  backgroundColor: Color(0xFFEAEAEA),
-                  child: Icon(
-                    Icons.person,
-                    color: Colors.black54,
-                  ),
+                  backgroundColor: const Color(0xFFEAEAEA),
+                  backgroundImage: post.userPhotoUrl == null
+                      ? null
+                      : NetworkImage(post.userPhotoUrl!),
+                  child: post.userPhotoUrl == null
+                      ? const Icon(Icons.person, color: Colors.black54)
+                      : null,
                 ),
                 const SizedBox(width: 11),
                 Expanded(
@@ -224,7 +256,7 @@ class WayvPostCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        username,
+                        post.username,
                         style: const TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 14,
@@ -232,7 +264,7 @@ class WayvPostCard extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        location,
+                        _date,
                         style: const TextStyle(
                           fontSize: 11,
                           color: Colors.black54,
@@ -241,56 +273,38 @@ class WayvPostCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                IconButton(
-                  onPressed: () {},
-                  icon: const Icon(
-                    Icons.more_horiz,
-                    color: Colors.black,
+                if (post.uid == FirebaseAuth.instance.currentUser?.uid)
+                  IconButton(
+                    onPressed: () => _confirmDelete(context),
+                    icon: const Icon(
+                      Icons.more_horiz,
+                      color: Colors.black,
+                    ),
                   ),
-                ),
               ],
             ),
           ),
 
-          // POST IMAGE PLACEHOLDER
+          // POST IMAGE
           Container(
             width: double.infinity,
             height: 310,
             margin: const EdgeInsets.symmetric(
               horizontal: 10,
             ),
+            clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               color: const Color(0xFFEAEAEA),
               borderRadius: BorderRadius.circular(13),
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Color(0xFF222222),
-                  Color(0xFF777777),
-                ],
-              ),
             ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  postIcon,
-                  color: Colors.white,
-                  size: 65,
-                ),
-                const SizedBox(height: 15),
-                Text(
-                  postLabel,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 2,
-                  ),
-                ),
-              ],
+            child: Image.network(
+              post.imageUrl,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const Icon(
+                Icons.broken_image_outlined,
+                color: Colors.black26,
+                size: 50,
+              ),
             ),
           ),
 
@@ -338,60 +352,23 @@ class WayvPostCard extends StatelessWidget {
             ),
           ),
 
-          // LIKES
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 17,
-            ),
-            child: Text(
-              '$likes likes',
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 7),
-
           // CAPTION
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 17,
-            ),
-            child: RichText(
-              text: TextSpan(
-                style: const TextStyle(
-                  color: Colors.black,
-                  fontSize: 13,
-                ),
-                children: [
-                  TextSpan(
-                    text: '$username ',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
+          if (post.caption.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 17),
+              child: RichText(
+                text: TextSpan(
+                  style: const TextStyle(color: Colors.black, fontSize: 13),
+                  children: [
+                    TextSpan(
+                      text: '${post.username} ',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
-                  ),
-                  TextSpan(text: caption),
-                ],
+                    TextSpan(text: post.caption),
+                  ],
+                ),
               ),
             ),
-          ),
-
-          const SizedBox(height: 7),
-
-          Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 17,
-            ),
-            child: Text(
-              'View all $comments comments',
-              style: const TextStyle(
-                fontSize: 12,
-                color: Colors.black45,
-              ),
-            ),
-          ),
         ],
       ),
     );
