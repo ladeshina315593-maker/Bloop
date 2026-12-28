@@ -5,9 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../../main.dart';
 import '../../models/profile_model.dart';
-import '../../repositories/auth_repository.dart';
 import '../../repositories/profile_repository.dart';
 import 'settings_screen.dart';
 import 'edit_profile_screen.dart';
@@ -64,6 +62,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   int _visit = 0;
+  bool _scrolled = false;
+
+  bool _onScroll(ScrollNotification notification) {
+    if (notification.depth != 0) return false;
+    final scrolled = notification.metrics.pixels > 60;
+    if (scrolled != _scrolled) setState(() => _scrolled = scrolled);
+    return false;
+  }
 
   Future<void> _loadProfile() async {
     if (mounted) {
@@ -159,34 +165,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return url != null && url.isNotEmpty ? url : null;
   }
 
-  Future<void> _logOut() async {
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Log out'),
-        content: const Text('Are you sure you want to log out?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Log out', style: TextStyle(color: Colors.red)),
-          ),
-        ],
-      ),
-    );
-    if (yes != true) return;
-
-    await AuthRepository().logout();
-    if (!mounted) return;
-    Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const WelcomeScreen()),
-      (route) => false,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -212,22 +190,36 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ],
                   ),
                 )
-              : RefreshIndicator(
-                  onRefresh: _loadProfile,
-                  color: Colors.black,
-                  child: ListView(
-                    padding: const EdgeInsets.only(bottom: 120),
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    children: [
-                      _header(),
-                      _about(),
-                      _stats(),
-                      _buttons(),
-                      _tabs(),
-                      _grid(),
-                      _menu(),
-                    ],
-                  ),
+              : Stack(
+                  children: [
+                    NotificationListener<ScrollNotification>(
+                      onNotification: _onScroll,
+                      child: RefreshIndicator(
+                          onRefresh: _loadProfile,
+                          color: Colors.black,
+                          child: ListView(
+                            padding: const EdgeInsets.only(bottom: 120),
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            children: [
+                              _header(),
+                              _about(),
+                              _stats(),
+                              _buttons(),
+                              _tabs(),
+                              _grid(),
+                            ],
+                          ),
+                        ),
+                    ),
+                    if (_scrolled)
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height: MediaQuery.of(context).padding.top,
+                        child: const ColoredBox(color: Colors.white),
+                      ),
+                  ],
                 ),
     );
   }
@@ -547,7 +539,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         crossAxisCount: 3,
         crossAxisSpacing: 5,
         mainAxisSpacing: 5,
-        childAspectRatio: 1.3,
+        childAspectRatio: 0.75,
       ),
       itemCount: _posts.length,
       itemBuilder: (context, index) {
@@ -582,78 +574,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         );
       },
-    );
-  }
-
-  Widget _menu() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Menu',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 10),
-          _menuCard([
-            _menuTile(Icons.settings_outlined, 'Settings', _openSettings),
-            _menuTile(Icons.person_outline, 'Edit Profile', _openEditProfile),
-            _menuTile(Icons.shield_outlined, 'Privacy', _comingSoon),
-            _menuTile(
-              Icons.notifications_none,
-              'Notifications',
-              _comingSoon,
-            ),
-            // Opens Settings, where deleting asks for the password
-            _menuTile(
-              Icons.delete_outline,
-              'Delete Account',
-              _openSettings,
-              color: Colors.red,
-            ),
-          ]),
-          const SizedBox(height: 10),
-          _menuCard([_menuTile(Icons.logout, 'Log Out', _logOut)]),
-        ],
-      ),
-    );
-  }
-
-  void _comingSoon() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Coming soon')),
-    );
-  }
-
-  Widget _menuCard(List<Widget> tiles) {
-    return Material(
-      color: const Color(0xFFF7F7F7),
-      borderRadius: BorderRadius.circular(14),
-      clipBehavior: Clip.antiAlias,
-      child: Column(children: tiles),
-    );
-  }
-
-  Widget _menuTile(
-    IconData icon,
-    String label,
-    VoidCallback onTap, {
-    Color color = Colors.black,
-  }) {
-    return ListTile(
-      dense: true,
-      leading: Container(
-        padding: const EdgeInsets.all(7),
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(9),
-        ),
-        child: Icon(icon, size: 18, color: Colors.white),
-      ),
-      title: Text(label, style: TextStyle(fontSize: 14, color: color)),
-      trailing: Icon(Icons.chevron_right, color: color.withValues(alpha: 0.5)),
-      onTap: onTap,
     );
   }
 }
