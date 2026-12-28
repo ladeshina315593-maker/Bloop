@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'chat_data.dart';
 
 class ChatConversationScreen extends StatefulWidget {
@@ -112,6 +115,100 @@ class _ChatConversationScreenState
         );
       }
     });
+  }
+
+  static const String _photoLabel = '📷 Photo';
+
+  Future<void> sendImage(ImageSource source) async {
+    final image = await ImagePicker().pickImage(
+      source: source,
+      imageQuality: 75,
+      maxWidth: 1080,
+    );
+
+    if (image == null || !mounted) return;
+
+    final caption = messageController.text.trim();
+
+    ChatData.instance.addDirectMessage(
+      conversationId: conversationId,
+      text: caption.isEmpty ? _photoLabel : caption,
+      time: TimeOfDay.now().format(context),
+      isMe: true,
+      replyToId: replyingToId,
+      replyToText: replyingToText,
+      attachmentType: 'image',
+      attachmentUrl: image.path,
+    );
+
+    messageController.clear();
+
+    setState(() {
+      replyingToId = null;
+      replyingToText = null;
+      editingMessageId = null;
+    });
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && scrollController.hasClients) {
+        scrollController.animateTo(
+          scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
+  void chooseImage() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_outlined, color: Colors.black),
+              title: const Text('Gallery'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                sendImage(ImageSource.gallery);
+              },
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.photo_camera_outlined,
+                color: Colors.black,
+              ),
+              title: const Text('Camera'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                sendImage(ImageSource.camera);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void openImage(String path) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          backgroundColor: Colors.black,
+          appBar: AppBar(
+            backgroundColor: Colors.black,
+            foregroundColor: Colors.white,
+          ),
+          body: Center(
+            child: InteractiveViewer(child: Image.file(File(path))),
+          ),
+        ),
+      ),
+    );
   }
 
   void startReply(Map<String, dynamic> message) {
@@ -366,6 +463,30 @@ class _ChatConversationScreenState
                     ),
                   ),
                 ),
+              if (message['attachmentType'] == 'image' &&
+                  message['attachmentUrl'] != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: GestureDetector(
+                    onTap: () =>
+                        openImage(message['attachmentUrl'] as String),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.file(
+                        File(message['attachmentUrl'] as String),
+                        width: 220,
+                        height: 240,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => const Icon(
+                          Icons.broken_image_outlined,
+                          color: Colors.grey,
+                          size: 50,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              if (!(message['attachmentType'] == 'image' && text == _photoLabel))
               Text(
                 text,
                 style: TextStyle(
@@ -616,15 +737,7 @@ class _ChatConversationScreenState
                 Row(
                   children: [
                     IconButton(
-                      onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Media sharing will be added in the media feature stage.',
-                            ),
-                          ),
-                        );
-                      },
+                      onPressed: chooseImage,
                       icon: const Icon(
                         Icons.add_circle_outline,
                         color: Colors.black,
