@@ -70,37 +70,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  String _getFrameAsset(String frameId) {
-    switch (frameId) {
-      case 'blue_stripes':
-        return 'assets/images/Meta_AI_black_frame_round_blue_stripes_20261122_115346.png';
-
-      case 'white_dots':
-        return 'assets/images/Meta_AI_black_frame_round_white_dots_20261122_120511.png';
-
-      case 'white_stripes':
-        return 'assets/images/Meta_AI_black_frame_round_white_stripes_20261122_115046.png';
-
-      case 'blue_wave':
-        return 'assets/images/Meta_AI_blue_frame_round_wave_20261122_121904.png';
-
-      case 'green_leopard':
-        return 'assets/images/Meta_AI_green_frame_round_leopard_20261122_115444.png';
-
-      case 'pink_hearts':
-        return 'assets/images/Meta_AI_pink_frame_round_hearts_20261122_115718.png';
-
-      case 'purple_stars':
-        return 'assets/images/Meta_AI_purple_frame_round_gold_stars_20261122_115928.png';
-
-      case 'red_zebra':
-        return 'assets/images/Meta_AI_red_frame_round_zebra_20261122_115803.png';
-
-      default:
-        return 'assets/images/Meta_AI_black_frame_round_white_stripes_20261122_115046.png';
-    }
-  }
-
   Future<void> _openSettings() async {
     await Navigator.push(
       context,
@@ -257,55 +226,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             children: [
                               // PROFILE PICTURE AND FRAME
 
-                              Stack(
-                                alignment: Alignment.center,
-                                children: [
-                                  Image.asset(
-                                    _getFrameAsset(
-                                      _profile?.frameId ?? 'classic_silver',
-                                    ),
-                                    width: 140,
-                                    height: 140,
-                                    fit: BoxFit.contain,
-                                    errorBuilder: (_, __, ___) {
-                                      return Container(
-                                        width: 140,
-                                        height: 140,
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          border: Border.all(
-                                            color: Colors.black12,
-                                            width: 4,
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                  ),
-
-                                  CircleAvatar(
-                                    radius: 58,
-                                    backgroundColor:
-                                        const Color(0xFFEAEAEA),
-                                    backgroundImage:
-                                        _profile?.profilePictureUrl != null &&
-                                                _profile!.profilePictureUrl!
-                                                    .isNotEmpty
-                                            ? NetworkImage(
-                                                _profile!.profilePictureUrl!,
-                                              )
-                                            : null,
-                                    child: _profile?.profilePictureUrl ==
-                                                null ||
-                                            _profile!
-                                                .profilePictureUrl!.isEmpty
-                                        ? const Icon(
-                                            Icons.person,
-                                            size: 50,
-                                            color: Colors.black45,
-                                          )
-                                        : null,
-                                  ),
-                                ],
+                              FramedAvatar(
+                                frameId: _profile?.frameId ?? 'white_stripes',
+                                image: _profile?.profilePictureUrl != null &&
+                                        _profile!.profilePictureUrl!.isNotEmpty
+                                    ? NetworkImage(_profile!.profilePictureUrl!)
+                                    : null,
                               ),
 
                               const SizedBox(height: 16),
