@@ -38,6 +38,29 @@ service cloud.firestore {
         && request.resource.data.caption.size() <= 500
         && request.resource.data.createdAt == request.time;
       allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
+
+      match /likes/{userId} {
+        allow read: if request.auth != null;
+        allow create: if request.auth != null
+          && request.auth.token.email_verified == true
+          && request.auth.uid == userId;
+        allow delete: if request.auth != null && request.auth.uid == userId;
+      }
+
+      match /comments/{commentId} {
+        allow read: if request.auth != null;
+        allow create: if request.auth != null
+          && request.auth.token.email_verified == true
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.username == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.username
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 300
+          && request.resource.data.createdAt == request.time;
+        allow delete: if request.auth != null
+          && (resource.data.uid == request.auth.uid
+            || get(/databases/$(database)/documents/posts/$(postId)).data.uid == request.auth.uid);
+      }
     }
   }
 }
