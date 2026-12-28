@@ -1,12 +1,11 @@
-
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../../main.dart';
-
 import '../widgets/bottom_navigation.dart';
 import '../pages/home/home_screen.dart';
 import '../pages/chats/chats_screen.dart';
+import '../pages/profile/profile_screen.dart'; // ← new
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
@@ -22,7 +21,7 @@ class _MainScreenState extends State<MainScreen> {
     const HomeScreen(),
     const ChatsScreen(),
     const WayvMapPlaceholder(),
-    const WayvProfilePlaceholder(),
+    const ProfileScreen(), // ← real profile
   ];
 
   void onTabChanged(int index) {
@@ -36,12 +35,10 @@ class _MainScreenState extends State<MainScreen> {
     return Scaffold(
       backgroundColor: Colors.white,
       extendBody: true,
-
       body: IndexedStack(
         index: currentIndex,
         children: pages,
       ),
-
       bottomNavigationBar: WayvBottomNavigation(
         currentIndex: currentIndex,
         onTap: onTabChanged,
@@ -50,106 +47,30 @@ class _MainScreenState extends State<MainScreen> {
   }
 }
 
-// MAP PLACEHOLDER
-
+// Keep the Map placeholder for now
 class WayvMapPlaceholder extends StatelessWidget {
   const WayvMapPlaceholder({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return const _PlaceholderPage(
-      icon: Icons.public_rounded,
-      title: 'WAYV Map',
-      subtitle: 'Explore the world and discover new places.',
-    );
-  }
-}
-
-// PROFILE PLACEHOLDER
-
-class WayvProfilePlaceholder extends StatelessWidget {
-  const WayvProfilePlaceholder({super.key});
-
-  Future<void> logOut(BuildContext context) async {
-    await FirebaseAuth.instance.signOut();
-    if (!context.mounted) return;
-    Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const WelcomeScreen()),
-      (route) => false,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
+    return const SafeArea(
       child: Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.person_rounded, size: 65, color: Colors.black),
-            const SizedBox(height: 20),
-            Text(FirebaseAuth.instance.currentUser?.email ?? 'WAYV Profile'),
-            const SizedBox(height: 24),
-            OutlinedButton.icon(
-              onPressed: () => logOut(context),
-              icon: const Icon(Icons.logout),
-              label: const Text('Log out'),
+            Icon(Icons.public_rounded, size: 65, color: Colors.black),
+            SizedBox(height: 20),
+            Text(
+              'WAYV Map',
+              style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold),
+            ),
+            SizedBox(height: 10),
+            Text(
+              'Explore the world and discover new places.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 14, color: Colors.black54),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-// REUSABLE PLACEHOLDER
-
-class _PlaceholderPage extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-
-  const _PlaceholderPage({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      bottom: false,
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: 65,
-                color: Colors.black,
-              ),
-              const SizedBox(height: 20),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 25,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                subtitle,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 14,
-                  color: Colors.black54,
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );
