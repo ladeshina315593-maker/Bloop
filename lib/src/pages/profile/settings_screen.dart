@@ -1,9 +1,11 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 
 import '../../../main.dart';
 import '../../repositories/auth_repository.dart';
 import '../../repositories/profile_repository.dart';
+import 'edit_profile_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -72,12 +74,18 @@ class SettingsScreen extends StatelessWidget {
 
     if (confirm != true) return;
 
-    // Second confirmation
+    // Ask for the password, so nothing is deleted unless it is really you.
+    if (!context.mounted) return;
+    var password = '';
     final finalConfirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Are you absolutely sure?'),
-        content: const Text('Type DELETE to confirm.'),
+        title: const Text('Enter your password'),
+        content: TextField(
+          obscureText: true,
+          onChanged: (value) => password = value,
+          decoration: const InputDecoration(labelText: 'Password'),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -85,20 +93,34 @@ class SettingsScreen extends StatelessWidget {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Yes, delete forever', style: TextStyle(color: Colors.red)),
+            child: const Text('Delete forever', style: TextStyle(color: Colors.red)),
           ),
         ],
       ),
     );
 
-    if (finalConfirm != true) return;
+    if (finalConfirm != true || password.isEmpty) return;
 
     try {
-      final uid = FirebaseAuth.instance.currentUser?.uid;
-      if (uid != null) {
-        // Delete profile data first
-        await ProfileRepository().deleteProfile(uid);
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) return;
+
+      // Confirm the password first. A wrong one stops here.
+      await user.reauthenticateWithCredential(
+        EmailAuthProvider.credential(email: user.email!, password: password),
+      );
+      await user.getIdToken(true);
+      final uid = user.uid;
+
+      // Delete uploaded pictures.
+      final bucket = Supabase.instance.client.storage.from('avatars');
+      final files = await bucket.list(path: uid);
+      if (files.isNotEmpty) {
+        await bucket.remove([for (final file in files) '$uid/${file.name}']);
       }
+
+      // Delete profile data
+      await ProfileRepository().deleteProfile(uid);
 
       // Delete the Firebase Auth account
       await AuthRepository().deleteAccount();
@@ -142,9 +164,9 @@ class SettingsScreen extends StatelessWidget {
             icon: Icons.person_outline_rounded,
             title: 'Edit Profile',
             onTap: () {
-              // We can build full Edit Profile next
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Edit Profile screen coming next')),
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const EditProfileScreen()),
               );
             },
           ),
