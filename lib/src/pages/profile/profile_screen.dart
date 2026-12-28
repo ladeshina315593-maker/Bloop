@@ -1,11 +1,16 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../main.dart';
 import '../../models/profile_model.dart';
+import '../../repositories/auth_repository.dart';
 import '../../repositories/profile_repository.dart';
 import 'settings_screen.dart';
 import 'edit_profile_screen.dart';
+import '../posts/posts.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -21,10 +26,79 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _loading = true;
   String? _error;
 
+  List<Post> _posts = [];
+  StreamSubscription<List<Post>>? _postsSubscription;
+
   @override
   void initState() {
     super.initState();
     _loadProfile();
+
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid != null) {
+      _postsSubscription = PostRepository().byUser(uid).listen(
+        (posts) {
+          if (mounted) setState(() => _posts = posts);
+        },
+        onError: (_) {},
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _postsSubscription?.cancel();
+    super.dispose();
+  }
+
+  void _openPost(Post post) {
+    showDialog<void>(
+      context: context,
+      builder: (dialog) => Dialog(
+        backgroundColor: Colors.white,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Image.network(
+                post.imageUrl,
+                errorBuilder: (_, __, ___) => const Padding(
+                  padding: EdgeInsets.all(40),
+                  child: Icon(Icons.broken_image_outlined),
+                ),
+              ),
+              if (post.caption.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Text(post.caption),
+                ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () async {
+                      Navigator.pop(dialog);
+                      await PostRepository().delete(post);
+                    },
+                    child: const Text(
+                      'Delete',
+                      style: TextStyle(color: Colors.red),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialog),
+                    child: const Text(
+                      'Close',
+                      style: TextStyle(color: Colors.black),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _loadProfile() async {
@@ -113,16 +187,49 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  // 0 = posts, 1 = reels, 2 = saved
+  int _tab = 0;
+
+  String? get _pictureUrl {
+    final url = _profile?.profilePictureUrl;
+    return url != null && url.isNotEmpty ? url : null;
+  }
+
+  Future<void> _logOut() async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Log out'),
+        content: const Text('Are you sure you want to log out?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Log out', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+    if (yes != true) return;
+
+    await AuthRepository().logout();
+    if (!mounted) return;
+    Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const WelcomeScreen()),
+      (route) => false,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
-
       body: _loading
           ? const Center(
-              child: CircularProgressIndicator(
-                color: Colors.black,
-              ),
+              child: CircularProgressIndicator(color: Colors.black),
             )
           : _error != null
               ? Center(
@@ -131,9 +238,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     children: [
                       Text(
                         _error!,
-                        style: const TextStyle(
-                          color: Colors.black54,
-                        ),
+                        style: const TextStyle(color: Colors.black54),
                       ),
                       const SizedBox(height: 16),
                       ElevatedButton(
@@ -146,328 +251,431 @@ class _ProfileScreenState extends State<ProfileScreen> {
               : RefreshIndicator(
                   onRefresh: _loadProfile,
                   color: Colors.black,
-                  child: CustomScrollView(
+                  child: ListView(
+                    padding: const EdgeInsets.only(bottom: 120),
                     physics: const AlwaysScrollableScrollPhysics(),
-                    slivers: [
-                      // PROFILE HEADER
-
-                      SliverAppBar(
-                        expandedHeight: 280,
-                        pinned: true,
-                        backgroundColor: Colors.white,
-                        elevation: 0,
-                        systemOverlayStyle: SystemUiOverlayStyle.dark,
-
-                        leading: const SizedBox(),
-
-                        actions: [
-                          IconButton(
-                            onPressed: _openSettings,
-                            icon: const Icon(
-                              Icons.settings_rounded,
-                              color: Colors.black,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                        ],
-
-                        flexibleSpace: FlexibleSpaceBar(
-                          background: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              Container(
-                                decoration: const BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      Color(0xFFF5F5F5),
-                                      Color(0xFFEAEAEA),
-                                      Colors.white,
-                                    ],
-                                  ),
-                                ),
-                              ),
-
-                              if (_profile?.backgroundUrl != null &&
-                                  _profile!.backgroundUrl!.isNotEmpty)
-                                Image.network(
-                                  _profile!.backgroundUrl!,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) =>
-                                      const SizedBox(),
-                                ),
-
-                              Container(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      Colors.transparent,
-                                      Colors.white.withOpacity(0.3),
-                                      Colors.white,
-                                    ],
-                                    stops: const [0.4, 0.75, 1.0],
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-
-                      // PROFILE INFORMATION
-
-                      SliverToBoxAdapter(
-                        child: Transform.translate(
-                          offset: const Offset(0, -70),
-                          child: Column(
-                            children: [
-                              // PROFILE PICTURE AND FRAME
-
-                              FramedAvatar(
-                                frameId: _profile?.frameId ?? 'white_stripes',
-                                image: _profile?.profilePictureUrl != null &&
-                                        _profile!.profilePictureUrl!.isNotEmpty
-                                    ? NetworkImage(_profile!.profilePictureUrl!)
-                                    : null,
-                              ),
-
-                              const SizedBox(height: 16),
-
-                              // FULL NAME
-
-                              Text(
-                                _profile?.fullName ?? 'No Name',
-                                style: const TextStyle(
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.w800,
-                                  color: Colors.black,
-                                ),
-                              ),
-
-                              const SizedBox(height: 4),
-
-                              // USERNAME
-
-                              Text(
-                                '@${_profile?.username ?? 'username'}',
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  color: Colors.black54,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-
-                              // COUNTRY
-
-                              if (_profile?.country.isNotEmpty == true) ...[
-                                const SizedBox(height: 8),
-                                Text(
-                                  '${_profile!.countryFlag} ${_profile!.country}',
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    color: Colors.black54,
-                                  ),
-                                ),
-                              ],
-
-                              // BIO
-
-                              if (_profile?.bio.isNotEmpty == true) ...[
-                                const SizedBox(height: 12),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 32,
-                                  ),
-                                  child: Text(
-                                    _profile!.bio,
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                      fontSize: 14,
-                                      color: Colors.black87,
-                                      height: 1.4,
-                                    ),
-                                  ),
-                                ),
-                              ],
-
-                              const SizedBox(height: 20),
-
-                              // PROFILE STATISTICS
-
-                              const Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  _StatItem(
-                                    count: '0',
-                                    label: 'Posts',
-                                  ),
-                                  SizedBox(width: 32),
-                                  _StatItem(
-                                    count: '0',
-                                    label: 'Followers',
-                                  ),
-                                  SizedBox(width: 32),
-                                  _StatItem(
-                                    count: '0',
-                                    label: 'Following',
-                                  ),
-                                ],
-                              ),
-
-                              const SizedBox(height: 24),
-
-                              // PROFILE BUTTONS
-
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 24,
-                                ),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: ElevatedButton(
-                                        onPressed: _openEditProfile,
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor: Colors.black,
-                                          foregroundColor: Colors.white,
-                                          elevation: 0,
-                                          padding:
-                                              const EdgeInsets.symmetric(
-                                            vertical: 14,
-                                          ),
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(12),
-                                          ),
-                                        ),
-                                        child: const Text(
-                                          'Edit Profile',
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-
-                                    const SizedBox(width: 12),
-
-                                    Container(
-                                      decoration: BoxDecoration(
-                                        border: Border.all(
-                                          color: Colors.black12,
-                                        ),
-                                        borderRadius:
-                                            BorderRadius.circular(12),
-                                      ),
-                                      child: IconButton(
-                                        onPressed: _shareProfile,
-                                        icon: const Icon(
-                                          Icons.share_outlined,
-                                          color: Colors.black,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-
-                              const SizedBox(height: 28),
-
-                              // POSTS HEADER
-
-                              const Padding(
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                ),
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    'Posts',
-                                    style: TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                              ),
-
-                              const SizedBox(height: 12),
-                            ],
-                          ),
-                        ),
-                      ),
-
-                      // POSTS GRID
-
-                      SliverPadding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                        ),
-                        sliver: SliverGrid(
-                          gridDelegate:
-                              const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 3,
-                            crossAxisSpacing: 4,
-                            mainAxisSpacing: 4,
-                            childAspectRatio: 1,
-                          ),
-                          delegate: SliverChildBuilderDelegate(
-                            (context, index) {
-                              return Container(
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFF5F5F5),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: const Center(
-                                  child: Icon(
-                                    Icons.image_outlined,
-                                    color: Colors.black26,
-                                  ),
-                                ),
-                              );
-                            },
-                            childCount: 0,
-                          ),
-                        ),
-                      ),
-
-                      // EMPTY POSTS STATE
-
-                      const SliverToBoxAdapter(
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(
-                            vertical: 40,
-                          ),
-                          child: Column(
-                            children: [
-                              Icon(
-                                Icons.photo_library_outlined,
-                                size: 50,
-                                color: Colors.black26,
-                              ),
-                              SizedBox(height: 12),
-                              Text(
-                                'No posts yet',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  color: Colors.black45,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-
-                      const SliverToBoxAdapter(
-                        child: SizedBox(height: 120),
-                      ),
+                    children: [
+                      _header(),
+                      _about(),
+                      _stats(),
+                      _buttons(),
+                      _tabs(),
+                      _grid(),
+                      _menu(),
                     ],
                   ),
                 ),
+    );
+  }
+
+  // Cover, with the picture on the left and the name beside it
+  Widget _header() {
+    final top = MediaQuery.of(context).padding.top;
+    final cover = _profile?.backgroundUrl;
+
+    return SizedBox(
+      height: top + 235,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: top + 180,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                const ColoredBox(color: Color(0xFFEAEAEA)),
+                if (cover != null && cover.isNotEmpty)
+                  Image.network(
+                    cover,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const SizedBox(),
+                  ),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Color(0x00FFFFFF),
+                        Color(0x99FFFFFF),
+                        Colors.white,
+                      ],
+                      stops: [0.5, 0.82, 1.0],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Positioned(
+            top: top + 8,
+            right: 12,
+            child: Row(
+              children: [
+                _roundButton(Icons.ios_share, _shareProfile),
+                const SizedBox(width: 10),
+                _roundButton(Icons.more_horiz, _openSettings),
+              ],
+            ),
+          ),
+          Positioned(
+            left: 16,
+            bottom: 6,
+            child: GestureDetector(
+              onTap: _openEditProfile,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  FramedAvatar(
+                    size: 120,
+                    frameId: _profile?.frameId ?? 'white_stripes',
+                    image: _pictureUrl == null
+                        ? null
+                        : NetworkImage(_pictureUrl!),
+                  ),
+                  Positioned(
+                    right: 0,
+                    bottom: 4,
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: Colors.black,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 2),
+                      ),
+                      child: const Icon(
+                        Icons.add,
+                        size: 18,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            left: 150,
+            right: 16,
+            bottom: 16,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _profile?.fullName ?? 'No Name',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 23,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.black,
+                  ),
+                ),
+                Text(
+                  '@${_profile?.username ?? 'username'}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 14, color: Colors.black54),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _roundButton(IconData icon, VoidCallback onTap) {
+    return Material(
+      color: const Color(0xD9FFFFFF),
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(9),
+          child: Icon(icon, size: 21, color: Colors.black),
+        ),
+      ),
+    );
+  }
+
+  // Bio and country, on the left
+  Widget _about() {
+    final bio = _profile?.bio ?? '';
+    final country = _profile?.country ?? '';
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (bio.isNotEmpty)
+            Text(
+              bio,
+              style: const TextStyle(fontSize: 14, height: 1.4),
+            ),
+          if (country.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              '${_profile!.countryFlag} $country',
+              style: const TextStyle(fontSize: 13, color: Colors.black54),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _stats() {
+    const line = SizedBox(
+      height: 30,
+      child: VerticalDivider(width: 1, color: Color(0xFFE5E5E5)),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+      child: Row(
+        children: [
+          Expanded(
+            child: _StatItem(count: '${_posts.length}', label: 'Posts'),
+          ),
+          line,
+          const Expanded(child: _StatItem(count: '0', label: 'Followers')),
+          line,
+          const Expanded(child: _StatItem(count: '0', label: 'Following')),
+        ],
+      ),
+    );
+  }
+
+  Widget _buttons() {
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 6,
+            child: ElevatedButton.icon(
+              onPressed: _openEditProfile,
+              icon: const Icon(Icons.edit_outlined, size: 18),
+              label: const FittedBox(child: Text('Edit Profile')),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.black,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(vertical: 13),
+                shape: shape,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 5,
+            child: OutlinedButton.icon(
+              onPressed: _shareProfile,
+              icon: const Icon(Icons.person_add_alt, size: 18),
+              label: const FittedBox(child: Text('Share Profile')),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.black,
+                side: const BorderSide(color: Colors.black12),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 13,
+                  horizontal: 8,
+                ),
+                shape: shape,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Container(
+            decoration: BoxDecoration(
+              border: Border.all(color: Colors.black12),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: IconButton(
+              onPressed: _copyUsername,
+              icon: const Icon(Icons.link, color: Colors.black),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _copyUsername() {
+    final username = _profile?.username ?? '';
+    Clipboard.setData(ClipboardData(text: '@$username'));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Username copied!')),
+    );
+  }
+
+  Widget _tabs() {
+    const icons = [
+      Icons.grid_view_rounded,
+      Icons.movie_outlined,
+      Icons.bookmark_border,
+    ];
+
+    return Container(
+      margin: const EdgeInsets.only(top: 10, bottom: 8),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: Color(0xFFEEEEEE))),
+      ),
+      child: Row(
+        children: List.generate(3, (index) {
+          final selected = _tab == index;
+
+          return Expanded(
+            child: InkWell(
+              onTap: () => setState(() => _tab = index),
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: Icon(
+                      icons[index],
+                      color: selected ? Colors.black : Colors.black38,
+                    ),
+                  ),
+                  Container(
+                    width: 34,
+                    height: 2,
+                    color: selected ? Colors.black : Colors.transparent,
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+
+  Widget _grid() {
+    if (_tab != 0 || _posts.isEmpty) {
+      const messages = ['No posts yet', 'Reels coming soon', 'Saved coming soon'];
+
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 36),
+        child: Center(
+          child: Text(
+            messages[_tab],
+            style: const TextStyle(color: Colors.black45),
+          ),
+        ),
+      );
+    }
+
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 3,
+        crossAxisSpacing: 5,
+        mainAxisSpacing: 5,
+        childAspectRatio: 1.3,
+      ),
+      itemCount: _posts.length,
+      itemBuilder: (context, index) {
+        final post = _posts[index];
+
+        return GestureDetector(
+          onTap: () => _openPost(post),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: Image.network(
+              post.imageUrl,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const Icon(
+                Icons.broken_image_outlined,
+                color: Colors.black26,
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _menu() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Menu',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 10),
+          _menuCard([
+            _menuTile(Icons.settings_outlined, 'Settings', _openSettings),
+            _menuTile(Icons.person_outline, 'Edit Profile', _openEditProfile),
+            _menuTile(Icons.shield_outlined, 'Privacy', _comingSoon),
+            _menuTile(
+              Icons.notifications_none,
+              'Notifications',
+              _comingSoon,
+            ),
+            // Opens Settings, where deleting asks for the password
+            _menuTile(
+              Icons.delete_outline,
+              'Delete Account',
+              _openSettings,
+              color: Colors.red,
+            ),
+          ]),
+          const SizedBox(height: 10),
+          _menuCard([_menuTile(Icons.logout, 'Log Out', _logOut)]),
+        ],
+      ),
+    );
+  }
+
+  void _comingSoon() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Coming soon')),
+    );
+  }
+
+  Widget _menuCard(List<Widget> tiles) {
+    return Material(
+      color: const Color(0xFFF7F7F7),
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: Column(children: tiles),
+    );
+  }
+
+  Widget _menuTile(
+    IconData icon,
+    String label,
+    VoidCallback onTap, {
+    Color color = Colors.black,
+  }) {
+    return ListTile(
+      dense: true,
+      leading: Container(
+        padding: const EdgeInsets.all(7),
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(9),
+        ),
+        child: Icon(icon, size: 18, color: Colors.white),
+      ),
+      title: Text(label, style: TextStyle(fontSize: 14, color: color)),
+      trailing: Icon(Icons.chevron_right, color: color.withValues(alpha: 0.5)),
+      onTap: onTap,
     );
   }
 }
