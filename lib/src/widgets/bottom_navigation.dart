@@ -1,7 +1,8 @@
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
-class WayvBottomNavigation extends StatelessWidget {
+class WayvBottomNavigation extends StatefulWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
 
@@ -11,132 +12,161 @@ class WayvBottomNavigation extends StatelessWidget {
     required this.onTap,
   });
 
-  static const List<_NavigationItem> _items = [
-    _NavigationItem(
-      label: 'Home',
-      icon: Icons.home_outlined,
-      activeIcon: Icons.home_rounded,
-    ),
-    _NavigationItem(
-      label: 'Chats',
-      icon: Icons.chat_bubble_outline_rounded,
-      activeIcon: Icons.chat_bubble_rounded,
-    ),
-    _NavigationItem(
-      label: 'Map',
-      icon: Icons.public_outlined,
-      activeIcon: Icons.public_rounded,
-    ),
-    _NavigationItem(
-      label: 'Profile',
-      icon: Icons.person_outline_rounded,
-      activeIcon: Icons.person_rounded,
-    ),
-  ];
+  @override
+  State<WayvBottomNavigation> createState() => _WayvBottomNavigationState();
+}
+
+class _WayvBottomNavigationState extends State<WayvBottomNavigation> {
+  static const List<String> _labels = ['Home', 'Chats', 'Map', 'Profile'];
+
+  // Where the finger is while sliding (0 = Home, 3 = Profile)
+  double? _drag;
+
+  double _positionFor(double x, double itemWidth) {
+    return (x / itemWidth - 0.5).clamp(0.0, _labels.length - 1.0);
+  }
+
+  void _slide(double x, double itemWidth) {
+    setState(() => _drag = _positionFor(x, itemWidth));
+  }
+
+  void _release() {
+    final position = _drag;
+    if (position == null) return;
+    setState(() => _drag = null);
+    widget.onTap(position.round());
+  }
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.only(
-          left: 20,
-          right: 20,
-          bottom: 12,
-          top: 8,
-        ),
-        child: Container(
-          height: 70,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(40),
-            border: Border.all(
-              color: const Color(0xFFEAEAEA),
-              width: 0.7,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.10),
-                blurRadius: 25,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: List.generate(
-              _items.length,
-              (index) {
-                final item = _items[index];
-                final isSelected = currentIndex == index;
+    // Frosted glass bar: the page shows softly behind it
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: ColoredBox(
+          color: const Color(0xBFFFFFFF),
+          child: SafeArea(
+            top: false,
+            child: SizedBox(
+              height: 62,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final itemWidth = constraints.maxWidth / _labels.length;
 
-                return Expanded(
-                  child: InkWell(
-                    onTap: () => onTap(index),
-                    borderRadius: BorderRadius.circular(35),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 250),
-                      curve: Curves.easeInOut,
-                      margin: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 8,
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapUp: (details) {
+                      final x = details.localPosition.dx;
+                      widget.onTap(_positionFor(x, itemWidth).round());
+                    },
+                    onHorizontalDragStart: (d) =>
+                        _slide(d.localPosition.dx, itemWidth),
+                    onHorizontalDragUpdate: (d) =>
+                        _slide(d.localPosition.dx, itemWidth),
+                    onHorizontalDragEnd: (_) => _release(),
+                    onHorizontalDragCancel: _release,
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween<double>(
+                        end: _drag ?? widget.currentIndex.toDouble(),
                       ),
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? Colors.black
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(30),
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            isSelected
-                                ? item.activeIcon
-                                : item.icon,
-                            color: isSelected
-                                ? Colors.white
-                                : Colors.black54,
-                            size: 23,
-                          ),
-                          const SizedBox(height: 3),
-                          AnimatedDefaultTextStyle(
-                            duration: const Duration(
-                              milliseconds: 200,
+                      // Follow the finger at once, glide after a tap
+                      duration: _drag != null
+                          ? Duration.zero
+                          : const Duration(milliseconds: 280),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, position, _) {
+                        final pill = Rect.fromCenter(
+                          center: Offset((position + 0.5) * itemWidth, 31),
+                          width: itemWidth - (_drag != null ? 2 : 10),
+                          height: _drag != null ? 48 : 42,
+                        );
+
+                        return Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Positioned.fromRect(
+                              rect: pill,
+                              child: const _GlassPill(),
                             ),
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: isSelected
-                                  ? FontWeight.bold
-                                  : FontWeight.w500,
-                              color: isSelected
-                                  ? Colors.white
-                                  : Colors.black54,
-                            ),
-                            child: Text(item.label),
-                          ),
-                        ],
-                      ),
+                            _words(position),
+                          ],
+                        );
+                      },
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
           ),
         ),
       ),
     );
   }
+
+  Widget _words(double position) {
+    return Row(
+      children: List.generate(_labels.length, (index) {
+        // 1 when the pill is on this word, 0 when it is away
+        final near = (1 - (position - index).abs()).clamp(0.0, 1.0);
+
+        return Expanded(
+          child: Semantics(
+            button: true,
+            selected: widget.currentIndex == index,
+            onTap: () => widget.onTap(index),
+            child: Center(
+              child: Text(
+                _labels[index],
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: Color.lerp(
+                    const Color(0xFF606060),
+                    const Color(0xFF111111),
+                    near,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      }),
+    );
+  }
 }
 
-class _NavigationItem {
-  final String label;
-  final IconData icon;
-  final IconData activeIcon;
+// See-through pill with an ash shade on the top left
+class _GlassPill extends StatelessWidget {
+  const _GlassPill();
 
-  const _NavigationItem({
-    required this.label,
-    required this.icon,
-    required this.activeIcon,
-  });
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(30),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          stops: [0.0, 0.55, 1.0],
+          colors: [
+            Color(0xB3A9ABB0), // ash (where the pink was)
+            Color(0x33B8BABF),
+            Color(0x4DC9CBD0),
+          ],
+        ),
+        border: Border.all(color: const Color(0x80909399)),
+      ),
+      // Light shine along the top, like glass
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: Container(
+          height: 1.5,
+          margin: const EdgeInsets.fromLTRB(16, 2, 16, 0),
+          color: const Color(0xCCFFFFFF),
+        ),
+      ),
+    );
+  }
 }
