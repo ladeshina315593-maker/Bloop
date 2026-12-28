@@ -6,6 +6,7 @@ import '../../../main.dart';
 import '../../repositories/auth_repository.dart';
 import '../../repositories/profile_repository.dart';
 import 'edit_profile_screen.dart';
+import '../posts/posts.dart';
 
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -110,6 +111,9 @@ class SettingsScreen extends StatelessWidget {
         EmailAuthProvider.credential(email: user.email!, password: password),
       );
       await user.getIdToken(true);
+
+      // Remove this person's posts first
+      await PostRepository().deleteAllFor(user.uid);
       final uid = user.uid;
 
       // Delete uploaded pictures.
