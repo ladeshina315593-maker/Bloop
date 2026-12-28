@@ -1,5 +1,4 @@
 
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../posts/posts.dart';
@@ -205,26 +204,6 @@ class WayvPostCard extends StatelessWidget {
     return '${d.day}/${d.month}/${d.year}';
   }
 
-  Future<void> _confirmDelete(BuildContext context) async {
-    final yes = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Delete this post?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('Delete', style: TextStyle(color: Colors.red)),
-          ),
-        ],
-      ),
-    );
-    if (yes == true) await PostRepository().delete(post);
-  }
-
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -273,14 +252,7 @@ class WayvPostCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (post.uid == FirebaseAuth.instance.currentUser?.uid)
-                  IconButton(
-                    onPressed: () => _confirmDelete(context),
-                    icon: const Icon(
-                      Icons.more_horiz,
-                      color: Colors.black,
-                    ),
-                  ),
+                PostMenuButton(post: post),
               ],
             ),
           ),
@@ -308,49 +280,8 @@ class WayvPostCard extends StatelessWidget {
             ),
           ),
 
-          // POST ACTIONS
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              12, 5, 12, 0,
-            ),
-            child: Row(
-              children: [
-                IconButton(
-                  onPressed: () {},
-                  icon: const Icon(
-                    Icons.favorite_border,
-                    color: Colors.black,
-                    size: 25,
-                  ),
-                ),
-                IconButton(
-                  onPressed: () {},
-                  icon: const Icon(
-                    Icons.chat_bubble_outline,
-                    color: Colors.black,
-                    size: 23,
-                  ),
-                ),
-                IconButton(
-                  onPressed: () {},
-                  icon: const Icon(
-                    Icons.send_outlined,
-                    color: Colors.black,
-                    size: 23,
-                  ),
-                ),
-                const Spacer(),
-                IconButton(
-                  onPressed: () {},
-                  icon: const Icon(
-                    Icons.bookmark_border,
-                    color: Colors.black,
-                    size: 25,
-                  ),
-                ),
-              ],
-            ),
-          ),
+          // LIKE, COMMENT, SHARE, SAVE
+          PostActions(post: post),
 
           // CAPTION
           if (post.caption.isNotEmpty)
