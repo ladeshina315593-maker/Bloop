@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show FileOptions, Supabase;
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../app/main_screen.dart';
@@ -85,6 +86,7 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
       final XFile? image = await picker.pickImage(
         source: ImageSource.gallery,
         imageQuality: 85,
+        maxWidth: 1440,
       );
 
       if (image == null || !mounted) return;
@@ -163,47 +165,60 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
     );
   }
 
-  // The user's picture sits underneath the transparent PNG frame.
-  Widget buildProfilePicture({double size = 136}) {
+  // For each frame, in pixels of its 1600px image:
+  // ring width, centre x, centre y, picture width.
+  static const List<List<double>> frameFit = [
+    [1274, 800, 800, 1110], // White Stripes
+    [976, 800, 800, 894], // White Dots
+    [1170, 802, 784, 940], // Blue Stripes
+    [996, 801, 800, 930], // Blue Wave
+    [1223, 801, 800, 1064], // Green Leopard
+    [1268, 801, 801, 1116], // Pink Hearts
+    [1129, 800, 800, 1012], // Purple Stars
+    [1211, 801, 800, 874], // Red Zebra
+  ];
+
+  // Makes every frame ring the same size, with the picture filling the hole.
+  Widget framedCircle(int index, double size, Widget picture) {
+    final fit = frameFit[index];
+    final scale = size / fit[0];
+
     return SizedBox(
       width: size,
       height: size,
       child: Stack(
-        alignment: Alignment.center,
+        clipBehavior: Clip.none,
         children: [
-          Padding(
-            padding: EdgeInsets.all(size * 0.085),
-            child: ClipOval(
-              child: SizedBox.expand(
-                child: profilePicture == null
-                    ? Container(
-                        color: const Color(0xFFF0F0F0),
-                        child: Icon(
-                          Icons.person,
-                          size: size * 0.48,
-                          color: Colors.black38,
-                        ),
-                      )
-                    : Image.file(
-                        profilePicture!,
-                        fit: BoxFit.cover,
-                      ),
-              ),
+          Center(
+            child: SizedBox.square(
+              dimension: fit[3] * scale,
+              child: ClipOval(child: picture),
             ),
           ),
-          Positioned.fill(
+          Positioned(
+            left: size / 2 - fit[1] * scale,
+            top: size / 2 - fit[2] * scale,
+            width: 1600 * scale,
+            height: 1600 * scale,
             child: IgnorePointer(
-              child: Image.asset(
-                frameAssets[selectedFrame],
-                fit: BoxFit.contain,
-                errorBuilder: (context, error, stackTrace) {
-                  return const SizedBox.shrink();
-                },
-              ),
+              child: Image.asset(frameAssets[index], fit: BoxFit.fill),
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget buildProfilePicture({double size = 136}) {
+    return framedCircle(
+      selectedFrame,
+      size,
+      profilePicture == null
+          ? Container(
+              color: const Color(0xFFF0F0F0),
+              child: Icon(Icons.person, size: size * 0.48, color: Colors.black38),
+            )
+          : Image.file(profilePicture!, fit: BoxFit.cover),
     );
   }
 
@@ -296,28 +311,12 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
-                      ClipOval(
-                        child: Container(
+                      framedCircle(
+                        index,
+                        57,
+                        Container(
                           color: const Color(0xFFF0F0F0),
-                          child: const Center(
-                            child: Icon(
-                              Icons.person,
-                              color: Colors.black38,
-                              size: 35,
-                            ),
-                          ),
-                        ),
-                      ),
-                      Positioned.fill(
-                        child: Image.asset(
-                          frameAssets[index],
-                          fit: BoxFit.contain,
-                          errorBuilder: (context, error, stackTrace) {
-                            return const Icon(
-                              Icons.broken_image_outlined,
-                              size: 20,
-                            );
-                          },
+                          child: const Icon(Icons.person, color: Colors.black38, size: 32),
                         ),
                       ),
                       if (isSelected)
@@ -327,11 +326,7 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
                           child: CircleAvatar(
                             radius: 10,
                             backgroundColor: Colors.black,
-                            child: Icon(
-                              Icons.check,
-                              size: 12,
-                              color: Colors.white,
-                            ),
+                            child: Icon(Icons.check, size: 12, color: Colors.white),
                           ),
                         ),
                     ],
@@ -482,6 +477,23 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
     return null;
   }
 
+  // Uploads a picture into the user's own folder and returns its link.
+  Future<String?> uploadImage(File? file, String uid, String name) async {
+    if (file == null) return null;
+
+    final ext = file.path.split('.').last.toLowerCase();
+    final type = ext == 'png' || ext == 'webp' ? ext : 'jpeg';
+    final path = '$uid/${name}_${DateTime.now().millisecondsSinceEpoch}.$type';
+    final bucket = Supabase.instance.client.storage.from('avatars');
+
+    await bucket.upload(
+      path,
+      file,
+      fileOptions: FileOptions(contentType: 'image/$type'),
+    );
+    return bucket.getPublicUrl(path);
+  }
+
   Future<void> continueProfile() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -494,6 +506,10 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
     setState(() => isLoading = true);
 
     try {
+      final pictureUrl = await uploadImage(profilePicture, user.uid, 'profile');
+      final backgroundUrl =
+          await uploadImage(customBackground, user.uid, 'background');
+
       await ProfileRepository().saveProfile(
         ProfileModel(
           uid: user.uid,
@@ -502,6 +518,8 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
           country: widget.selectedCountry,
           countryFlag: widget.selectedCountryFlag,
           countryPhoneCode: widget.selectedCountryPhoneCode,
+          profilePictureUrl: pictureUrl,
+          backgroundUrl: backgroundUrl,
           frameId: frameNames[selectedFrame].toLowerCase().replaceAll(' ', '_'),
           backgroundStyle: 'style_$selectedBackground',
           createdAt: DateTime.now(),
@@ -518,7 +536,7 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
       if (mounted) showMessage(e.message);
     } catch (e) {
       debugPrint('Profile save failed: $e');
-      if (mounted) showMessage('Could not save your profile. Please try again.');
+      if (mounted) showMessage('Could not save your profile: $e');
     } finally {
       if (mounted) setState(() => isLoading = false);
     }
@@ -746,9 +764,9 @@ class _CreateProfileScreenState extends State<CreateProfileScreen> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    child: const Text(
-                      'Continue',
-                      style: TextStyle(
+                    child: Text(
+                      isLoading ? 'Saving...' : 'Continue',
+                      style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
                       ),
