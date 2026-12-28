@@ -3,13 +3,21 @@ import 'src/pages/auth/login_screen.dart';
 import 'src/pages/auth/signup_screen.dart';
 
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuth;
 import 'package:firebase_core/firebase_core.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 import 'firebase_options.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
+  );
+  await Supabase.initialize(
+    url: 'https://cupwijsimcklhplfgkuh.supabase.co',
+    publishableKey: 'sb_publishable_i7VPHlFNmsjv52sR1y_q3g_tjXIeoWV',
+    accessToken: () async =>
+        await FirebaseAuth.instance.currentUser?.getIdToken(),
   );
 
   runApp(const WayvApp());
