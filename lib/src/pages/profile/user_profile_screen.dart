@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/profile_model.dart';
 import '../../repositories/profile_repository.dart';
+import '../chats/real_chat.dart' show RealChatScreen;
 import '../home/home_screen.dart' show WayvPostCard;
 import '../posts/posts.dart';
 import 'edit_profile_screen.dart' show FramedAvatar;
@@ -124,8 +125,11 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   }
 
   void _message() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Real chat is coming next')),
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => RealChatScreen(otherUid: widget.uid),
+      ),
     );
   }
 
