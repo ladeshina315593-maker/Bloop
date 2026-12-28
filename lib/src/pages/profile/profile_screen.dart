@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,6 +12,7 @@ import '../../repositories/profile_repository.dart';
 import 'settings_screen.dart';
 import 'edit_profile_screen.dart';
 import '../posts/posts.dart';
+import '../home/home_screen.dart' show WayvPostCard;
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -51,55 +53,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
     super.dispose();
   }
 
-  void _openPost(Post post) {
-    showDialog<void>(
-      context: context,
-      builder: (dialog) => Dialog(
-        backgroundColor: Colors.white,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Image.network(
-                post.imageUrl,
-                errorBuilder: (_, __, ___) => const Padding(
-                  padding: EdgeInsets.all(40),
-                  child: Icon(Icons.broken_image_outlined),
-                ),
-              ),
-              if (post.caption.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Text(post.caption),
-                ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton(
-                    onPressed: () async {
-                      Navigator.pop(dialog);
-                      await PostRepository().delete(post);
-                    },
-                    child: const Text(
-                      'Delete',
-                      style: TextStyle(color: Colors.red),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialog),
-                    child: const Text(
-                      'Close',
-                      style: TextStyle(color: Colors.black),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
+  // Opens the full post, with its likes and comments
+  Future<void> _openPost(Post post) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => _PostViewScreen(post: post)),
     );
+    // Update the numbers on the pictures
+    if (mounted) setState(() => _visit++);
   }
+
+  int _visit = 0;
 
   Future<void> _loadProfile() async {
     if (mounted) {
@@ -593,13 +557,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
           onTap: () => _openPost(post),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(10),
-            child: Image.network(
-              post.imageUrl,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => const Icon(
-                Icons.broken_image_outlined,
-                color: Colors.black26,
-              ),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Image.network(
+                  post.imageUrl,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const Icon(
+                    Icons.broken_image_outlined,
+                    color: Colors.black26,
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: _PostNumbers(
+                    key: ValueKey('${post.id}-$_visit'),
+                    postId: post.id,
+                  ),
+                ),
+              ],
             ),
           ),
         );
@@ -676,6 +654,103 @@ class _ProfileScreenState extends State<ProfileScreen> {
       title: Text(label, style: TextStyle(fontSize: 14, color: color)),
       trailing: Icon(Icons.chevron_right, color: color.withValues(alpha: 0.5)),
       onTap: onTap,
+    );
+  }
+}
+
+// Likes and comments shown on each picture
+class _PostNumbers extends StatefulWidget {
+  final String postId;
+
+  const _PostNumbers({super.key, required this.postId});
+
+  @override
+  State<_PostNumbers> createState() => _PostNumbersState();
+}
+
+class _PostNumbersState extends State<_PostNumbers> {
+  late final Future<List<int>> _numbers = _load();
+
+  Future<List<int>> _load() async {
+    final post =
+        FirebaseFirestore.instance.collection('posts').doc(widget.postId);
+    final likes = await post.collection('likes').count().get();
+    final comments = await post.collection('comments').count().get();
+    return [likes.count ?? 0, comments.count ?? 0];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<int>>(
+      future: _numbers,
+      builder: (context, snapshot) {
+        final numbers = snapshot.data;
+        if (numbers == null) return const SizedBox.shrink();
+
+        const style = TextStyle(color: Colors.white, fontSize: 11);
+
+        return Container(
+          color: const Color(0x66000000),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+          child: Row(
+            children: [
+              const Icon(Icons.favorite, size: 12, color: Colors.white),
+              const SizedBox(width: 3),
+              Text('${numbers[0]}', style: style),
+              const SizedBox(width: 8),
+              const Icon(Icons.chat_bubble, size: 12, color: Colors.white),
+              const SizedBox(width: 3),
+              Text('${numbers[1]}', style: style),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _PostViewScreen extends StatefulWidget {
+  final Post post;
+
+  const _PostViewScreen({required this.post});
+
+  @override
+  State<_PostViewScreen> createState() => _PostViewScreenState();
+}
+
+class _PostViewScreenState extends State<_PostViewScreen> {
+  late final Stream<DocumentSnapshot<Map<String, dynamic>>> _stream =
+      FirebaseFirestore.instance
+          .collection('posts')
+          .doc(widget.post.id)
+          .snapshots();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black,
+        elevation: 0,
+        title: const Text(
+          'Post',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+      ),
+      body: SafeArea(
+        child: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+          stream: _stream,
+          builder: (context, snapshot) {
+            if (snapshot.data != null && !snapshot.data!.exists) {
+              return const Center(child: Text('Post deleted'));
+            }
+            return SingleChildScrollView(
+              child: WayvPostCard(post: widget.post),
+            );
+          },
+        ),
+      ),
     );
   }
 }
