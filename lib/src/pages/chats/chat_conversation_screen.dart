@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'chat_data.dart';
 
@@ -484,7 +483,10 @@ class _ChatConversationScreenState
 
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: AppBar(
+      appBar: MediaQuery.of(context).orientation == Orientation.landscape &&
+              MediaQuery.of(context).viewInsets.bottom > 0
+          ? null
+          : AppBar(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.white,
         elevation: 0,
@@ -546,7 +548,8 @@ class _ChatConversationScreenState
           ),
         ],
       ),
-      body: Column(
+      body: SafeArea(
+        child: Column(
         children: [
           const Divider(height: 1),
           Expanded(
@@ -599,7 +602,7 @@ class _ChatConversationScreenState
               14,
               12,
               14,
-              MediaQuery.of(context).viewInsets.bottom + 12,
+              12,
             ),
             decoration: const BoxDecoration(
               color: Colors.white,
@@ -681,6 +684,7 @@ class _ChatConversationScreenState
             ),
           ),
         ],
+      ),
       ),
     );
   }
