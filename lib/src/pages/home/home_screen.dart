@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../posts/posts.dart';
+import '../profile/user_profile_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -204,6 +205,13 @@ class WayvPostCard extends StatelessWidget {
     return '${d.day}/${d.month}/${d.year}';
   }
 
+  void _openProfile(BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => UserProfileScreen(uid: post.uid)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -219,19 +227,25 @@ class WayvPostCard extends StatelessWidget {
             ),
             child: Row(
               children: [
-                CircleAvatar(
-                  radius: 21,
-                  backgroundColor: const Color(0xFFEAEAEA),
-                  backgroundImage: post.userPhotoUrl == null
-                      ? null
-                      : NetworkImage(post.userPhotoUrl!),
-                  child: post.userPhotoUrl == null
-                      ? const Icon(Icons.person, color: Colors.black54)
-                      : null,
+                GestureDetector(
+                  onTap: () => _openProfile(context),
+                  child: CircleAvatar(
+                    radius: 21,
+                    backgroundColor: const Color(0xFFEAEAEA),
+                    backgroundImage: post.userPhotoUrl == null
+                        ? null
+                        : NetworkImage(post.userPhotoUrl!),
+                    child: post.userPhotoUrl == null
+                        ? const Icon(Icons.person, color: Colors.black54)
+                        : null,
+                  ),
                 ),
                 const SizedBox(width: 11),
                 Expanded(
-                  child: Column(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _openProfile(context),
+                    child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
@@ -250,6 +264,7 @@ class WayvPostCard extends StatelessWidget {
                         ),
                       ),
                     ],
+                  ),
                   ),
                 ),
                 PostMenuButton(post: post),
