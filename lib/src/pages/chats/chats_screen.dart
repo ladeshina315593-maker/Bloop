@@ -5,7 +5,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../../models/profile_model.dart';
-import '../../repositories/profile_repository.dart';
 import 'chat_routes.dart';
 import 'chat_data.dart';
 import 'real_chat.dart';
@@ -22,7 +21,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
       TextEditingController();
 
   final Map<String, ProfileModel> _people = {};
-  final Set<String> _asked = {};
+  final Map<String, StreamSubscription<dynamic>> _peopleSubs = {};
   List<Map<String, dynamic>> _realChats = [];
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _chatSub;
   String? _error;
@@ -66,16 +65,21 @@ class _ChatsScreenState extends State<ChatsScreen> {
     );
   }
 
-  Future<void> _loadPerson(String uid) async {
-    if (!_asked.add(uid)) return;
-    try {
-      final profile = await ProfileRepository().getProfile(uid);
-      if (profile != null && mounted) {
-        setState(() => _people[uid] = profile);
-      }
-    } catch (_) {
-      _asked.remove(uid);
-    }
+  // Keeps names and pictures up to date
+  void _loadPerson(String uid) {
+    _peopleSubs.putIfAbsent(
+      uid,
+      () => FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .snapshots()
+          .listen((snapshot) {
+        final data = snapshot.data();
+        if (data != null && mounted) {
+          setState(() => _people[uid] = ProfileModel.fromMap(data));
+        }
+      }, onError: (_) {}),
+    );
   }
 
   String _timeLabel(DateTime date) {
@@ -177,6 +181,9 @@ class _ChatsScreenState extends State<ChatsScreen> {
   void dispose() {
     ChatData.instance.removeListener(refreshChats);
     _chatSub?.cancel();
+    for (final sub in _peopleSubs.values) {
+      sub.cancel();
+    }
     searchController.dispose();
     super.dispose();
   }
