@@ -9,74 +9,78 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
     show Supabase, FileOptions;
 
-import '../../models/profile_model.dart';
-import '../../repositories/profile_repository.dart';
 import '../profile/user_profile_screen.dart';
+import 'chat_extras.dart';
+
+typedef MessageDoc = QueryDocumentSnapshot<Map<String, dynamic>>;
 
 // ---------------- DATA ----------------
 
 class ChatService {
   static String get me => FirebaseAuth.instance.currentUser!.uid;
 
-  static List<String> _members(String other) => [me, other]..sort();
+  static CollectionReference<Map<String, dynamic>> get chats =>
+      FirebaseFirestore.instance.collection('chats');
 
-  static DocumentReference<Map<String, dynamic>> chat(String other) =>
-      FirebaseFirestore.instance
-          .collection('chats')
-          .doc(_members(other).join('_'));
+  static String directId(String other) => ([me, other]..sort()).join('_');
 
   static Stream<QuerySnapshot<Map<String, dynamic>>> myChats() =>
-      FirebaseFirestore.instance
-          .collection('chats')
-          .where('members', arrayContains: me)
-          .snapshots();
+      chats.where('members', arrayContains: me).snapshots();
 
-  // Newest 50 messages, to save data
-  static Stream<QuerySnapshot<Map<String, dynamic>>> messages(String other) =>
-      chat(other)
-          .collection('messages')
-          .orderBy('createdAt', descending: true)
-          .limit(50)
-          .snapshots();
+  // Uploads a picture and gives back its link
+  static Future<String> upload(File file, String name) async {
+    final ext = file.path.split('.').last.toLowerCase();
+    final type = ext == 'png' || ext == 'webp' ? ext : 'jpeg';
+    final path = '$me/${name}_${DateTime.now().millisecondsSinceEpoch}.$type';
+    final bucket = Supabase.instance.client.storage.from('avatars');
+    await bucket.upload(
+      path,
+      file,
+      fileOptions: FileOptions(contentType: 'image/$type'),
+    );
+    return bucket.getPublicUrl(path);
+  }
 
   static Future<void> send(
-    String other, {
+    String chatId, {
+    required List<String> members,
+    required bool isGroup,
     String text = '',
-    File? image,
+    String imageUrl = '',
+    bool sticker = false,
+    bool bigEmoji = false,
     String? replyText,
   }) async {
-    var imageUrl = '';
-
-    if (image != null) {
-      final ext = image.path.split('.').last.toLowerCase();
-      final type = ext == 'png' || ext == 'webp' ? ext : 'jpeg';
-      final path = '$me/chat_${DateTime.now().millisecondsSinceEpoch}.$type';
-      final bucket = Supabase.instance.client.storage.from('avatars');
-      await bucket.upload(
-        path,
-        image,
-        fileOptions: FileOptions(contentType: 'image/$type'),
-      );
-      imageUrl = bucket.getPublicUrl(path);
-    }
-
     final batch = FirebaseFirestore.instance.batch();
+    final chat = chats.doc(chatId);
 
-    batch.set(chat(other).collection('messages').doc(), {
+    batch.set(chat.collection('messages').doc(), {
       'senderId': me,
       'text': text,
       'imageUrl': imageUrl,
+      'sticker': sticker,
+      'bigEmoji': bigEmoji,
       'replyText': replyText,
       'createdAt': FieldValue.serverTimestamp(),
     });
 
+    final preview = sticker
+        ? 'Sticker'
+        : text.isNotEmpty
+            ? text
+            : '📷 Photo';
+
     batch.set(
-      chat(other),
+      chat,
       {
-        'members': _members(other),
-        'lastMessage': text.isEmpty ? '📷 Photo' : text,
+        if (!isGroup) 'members': members,
+        'lastMessage': preview,
+        'lastSenderId': me,
         'updatedAt': FieldValue.serverTimestamp(),
-        'unread': {other: FieldValue.increment(1), me: 0},
+        'unread': {
+          for (final uid in members)
+            uid: uid == me ? 0 : FieldValue.increment(1),
+        },
       },
       SetOptions(merge: true),
     );
@@ -84,82 +88,175 @@ class ChatService {
     await batch.commit();
   }
 
-  static Future<void> markRead(String other) async {
+  // Small changes to a chat. A brand new chat has nothing to change yet.
+  static Future<void> touch(String chatId, Map<String, dynamic> data) async {
     try {
-      await chat(other).update({'unread.$me': 0});
+      await chats.doc(chatId).update(data);
     } catch (_) {}
+  }
+
+  // Clear: empties the messages for me only
+  static Future<void> clear(String chatId) => touch(chatId, {
+        'cleared.$me': FieldValue.serverTimestamp(),
+        'unread.$me': 0,
+      });
+
+  // Delete: also removes the chat from my list
+  static Future<void> hide(String chatId) => touch(chatId, {
+        'cleared.$me': FieldValue.serverTimestamp(),
+        'hidden.$me': FieldValue.serverTimestamp(),
+        'unread.$me': 0,
+      });
+
+  static Future<bool> confirm(
+    BuildContext context,
+    String title,
+    String yes,
+  ) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(title),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: Text(yes, style: const TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+    return result == true;
   }
 }
 
 // ---------------- CONVERSATION ----------------
 
 class RealChatScreen extends StatefulWidget {
-  final String otherUid;
+  final String? otherUid; // one person
+  final String? groupId; // or a group
 
-  const RealChatScreen({super.key, required this.otherUid});
+  const RealChatScreen({super.key, this.otherUid, this.groupId});
 
   @override
   State<RealChatScreen> createState() => _RealChatScreenState();
 }
 
 class _RealChatScreenState extends State<RealChatScreen> {
+  static const _reactions = ['👍', '❤️', '😂', '😮', '😢', '🔥'];
+
   final _text = TextEditingController();
-  ProfileModel? _other;
+  final _search = TextEditingController();
+  final _people = People();
+
+  late final String _chatId;
+  Map<String, dynamic> _chat = {};
 
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _messageSub;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _chatSub;
+  Timer? _clock;
 
-  List<QueryDocumentSnapshot<Map<String, dynamic>>>? _messages;
-  int _theyHaveNotRead = 0;
+  List<MessageDoc>? _messages;
+  DateTime? _clearedAt;
   String? _error;
   String? _replyText;
-  QueryDocumentSnapshot<Map<String, dynamic>>? _editing;
-  bool _sendingPhoto = false;
+  MessageDoc? _editing;
+  bool _busy = false;
+  bool _searching = false;
+
+  // Typing
+  final Map<String, Timestamp> _typingStamp = {};
+  final Map<String, DateTime> _typingSeen = {};
+  DateTime? _typedAt;
+  bool _firstChat = true;
+
+  bool get _isGroup => widget.groupId != null;
+
+  List<String> get _members {
+    if (!_isGroup) return [ChatService.me, widget.otherUid!]..sort();
+    return List<String>.from(_chat['members'] as List? ?? const []);
+  }
 
   @override
   void initState() {
     super.initState();
+    _chatId = widget.groupId ?? ChatService.directId(widget.otherUid!);
+    _people.addListener(_refresh);
+    _listenMessages(60);
 
-    ProfileRepository().getProfile(widget.otherUid).then((profile) {
-      if (mounted) setState(() => _other = profile);
-    }).catchError((_) {});
+    _chatSub = ChatService.chats.doc(_chatId).snapshots().listen(
+      (snapshot) {
+        final data = snapshot.data() ?? {};
+        final typing = data['typing'] as Map<String, dynamic>? ?? {};
 
-    _messageSub = ChatService.messages(widget.otherUid).listen(
+        for (final entry in typing.entries) {
+          final stamp = entry.value;
+          if (stamp is! Timestamp || entry.key == ChatService.me) continue;
+          if (!_firstChat && _typingStamp[entry.key] != stamp) {
+            _typingSeen[entry.key] = DateTime.now();
+          }
+          _typingStamp[entry.key] = stamp;
+        }
+        _typingSeen.removeWhere((uid, _) => !typing.containsKey(uid));
+        _firstChat = false;
+
+        final cleared =
+            (data['cleared'] as Map<String, dynamic>?)?[ChatService.me];
+        if (cleared is Timestamp) _clearedAt = cleared.toDate();
+
+        if (mounted) setState(() => _chat = data);
+      },
+      onError: (_) {
+        if (mounted) {
+          setState(() => _error = 'You can no longer open this chat');
+        }
+      },
+    );
+
+    _clock = Timer.periodic(const Duration(seconds: 3), (_) => _refresh());
+    ChatService.touch(_chatId, {'unread.${ChatService.me}': 0});
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
+  void _listenMessages(int limit) {
+    _messageSub?.cancel();
+    _messageSub = ChatService.chats
+        .doc(_chatId)
+        .collection('messages')
+        .orderBy('createdAt', descending: true)
+        .limit(limit)
+        .snapshots()
+        .listen(
       (snapshot) {
         if (!mounted) return;
         setState(() => _messages = snapshot.docs);
 
         if (snapshot.docs.isNotEmpty &&
-            snapshot.docs.first.data()['senderId'] == widget.otherUid) {
-          ChatService.markRead(widget.otherUid);
+            snapshot.docs.first.data()['senderId'] != ChatService.me) {
+          ChatService.touch(_chatId, {'unread.${ChatService.me}': 0});
         }
       },
       onError: (e) {
         if (mounted) setState(() => _error = 'Could not load messages: $e');
       },
     );
-
-    _chatSub = ChatService.chat(widget.otherUid).snapshots().listen(
-      (snapshot) {
-        final unread = snapshot.data()?['unread'] as Map<String, dynamic>?;
-        if (mounted) {
-          setState(() {
-            _theyHaveNotRead =
-                (unread?[widget.otherUid] as num?)?.toInt() ?? 0;
-          });
-        }
-      },
-      onError: (_) {},
-    );
-
-    ChatService.markRead(widget.otherUid);
   }
 
   @override
   void dispose() {
+    if (_typedAt != null) _stopTyping();
     _messageSub?.cancel();
     _chatSub?.cancel();
+    _clock?.cancel();
+    _people.dispose();
     _text.dispose();
+    _search.dispose();
     super.dispose();
   }
 
@@ -173,27 +270,86 @@ class _RealChatScreenState extends State<RealChatScreen> {
   DateTime _date(Map<String, dynamic> data) =>
       (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now();
 
+  String _name(String uid) =>
+      uid == ChatService.me ? 'You' : _people.of(uid)?.fullName ?? '...';
+
+  // ----- typing -----
+
+  void _onType(String value) {
+    if (value.trim().isEmpty) {
+      _stopTyping();
+      return;
+    }
+    final now = DateTime.now();
+    if (_typedAt != null && now.difference(_typedAt!).inSeconds < 3) return;
+    _typedAt = now;
+    ChatService.touch(
+      _chatId,
+      {'typing.${ChatService.me}': FieldValue.serverTimestamp()},
+    );
+  }
+
+  void _stopTyping() {
+    _typedAt = null;
+    ChatService.touch(
+      _chatId,
+      {'typing.${ChatService.me}': FieldValue.delete()},
+    );
+  }
+
+  String _typingText() {
+    final now = DateTime.now();
+    final names = [
+      for (final entry in _typingSeen.entries)
+        if (now.difference(entry.value).inSeconds < 6) entry.key,
+    ];
+    if (names.isEmpty) return '';
+    if (!_isGroup) return 'typing...';
+    if (names.length > 1) return '${names.length} people typing...';
+    return '${_name(names.first)} is typing...';
+  }
+
+  // ----- sending -----
+
+  Future<void> _deliver({
+    String text = '',
+    String imageUrl = '',
+    bool sticker = false,
+    bool bigEmoji = false,
+  }) async {
+    if (_members.isEmpty) return;
+    final reply = _replyText;
+    setState(() => _replyText = null);
+
+    await ChatService.send(
+      _chatId,
+      members: _members,
+      isGroup: _isGroup,
+      text: text,
+      imageUrl: imageUrl,
+      sticker: sticker,
+      bigEmoji: bigEmoji,
+      replyText: reply,
+    );
+  }
+
   Future<void> _send() async {
     final text = _text.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty || _members.isEmpty) return;
 
     final editing = _editing;
-    final reply = _replyText;
     _text.clear();
-    setState(() {
-      _editing = null;
-      _replyText = null;
-    });
+    setState(() => _editing = null);
+    _stopTyping();
 
     try {
       if (editing != null) {
         await editing.reference.update({'text': text, 'edited': true});
         if (_messages?.first.id == editing.id) {
-          await ChatService.chat(widget.otherUid)
-              .update({'lastMessage': text});
+          await ChatService.touch(_chatId, {'lastMessage': text});
         }
       } else {
-        await ChatService.send(widget.otherUid, text: text, replyText: reply);
+        await _deliver(text: text);
       }
     } catch (e) {
       if (mounted && _text.text.isEmpty) _text.text = text;
@@ -211,24 +367,54 @@ class _RealChatScreenState extends State<RealChatScreen> {
 
     final caption = _text.text.trim();
     _text.clear();
-    setState(() => _sendingPhoto = true);
+    setState(() => _busy = true);
 
     try {
-      await ChatService.send(
-        widget.otherUid,
-        text: caption,
-        image: File(picked.path),
-        replyText: _replyText,
-      );
-      _replyText = null;
+      final url = await ChatService.upload(File(picked.path), 'chat');
+      await _deliver(text: caption, imageUrl: url);
     } catch (e) {
       _say('Picture not sent: $e');
     }
 
-    if (mounted) setState(() => _sendingPhoto = false);
+    if (mounted) setState(() => _busy = false);
   }
 
-  void _choosePhoto() {
+  Future<void> _openStickers() async {
+    final choice = await showModalBottomSheet<StickerChoice>(
+      context: context,
+      backgroundColor: Colors.white,
+      builder: (_) => const StickerSheet(),
+    );
+    if (choice == null || !mounted) return;
+
+    try {
+      if (choice.url != null) {
+        await _deliver(imageUrl: choice.url!, sticker: true);
+      } else {
+        await _deliver(text: choice.emoji!, bigEmoji: true);
+      }
+    } catch (e) {
+      _say('Sticker not sent: $e');
+    }
+  }
+
+  void _attach() {
+    Widget item(
+      BuildContext sheet,
+      IconData icon,
+      String label,
+      VoidCallback action,
+    ) {
+      return ListTile(
+        leading: Icon(icon),
+        title: Text(label),
+        onTap: () {
+          Navigator.pop(sheet);
+          action();
+        },
+      );
+    }
+
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.white,
@@ -236,104 +422,203 @@ class _RealChatScreenState extends State<RealChatScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(
-              leading: const Icon(Icons.photo_outlined),
-              title: const Text('Gallery'),
-              onTap: () {
-                Navigator.pop(sheet);
-                _sendPhoto(ImageSource.gallery);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('Camera'),
-              onTap: () {
-                Navigator.pop(sheet);
-                _sendPhoto(ImageSource.camera);
-              },
-            ),
+            item(sheet, Icons.emoji_emotions_outlined, 'Stickers',
+                _openStickers),
+            item(sheet, Icons.photo_outlined, 'Gallery',
+                () => _sendPhoto(ImageSource.gallery)),
+            item(sheet, Icons.photo_camera_outlined, 'Camera',
+                () => _sendPhoto(ImageSource.camera)),
           ],
         ),
       ),
     );
   }
 
-  Future<void> _delete(
-    QueryDocumentSnapshot<Map<String, dynamic>> message,
-  ) async {
+  // ----- actions on one message -----
+
+  Future<void> _react(MessageDoc message, String emoji) async {
+    final reactions =
+        message.data()['reactions'] as Map<String, dynamic>? ?? {};
+    final same = reactions[ChatService.me] == emoji;
     try {
-      final newest = _messages?.first.id == message.id;
-      await message.reference.delete();
+      await message.reference.update({
+        'reactions.${ChatService.me}': same ? FieldValue.delete() : emoji,
+      });
+    } catch (e) {
+      _say('Could not react: $e');
+    }
+  }
+
+  Future<void> _deleteForMe(MessageDoc message) async {
+    try {
+      await message.reference.update({
+        'deletedFor': FieldValue.arrayUnion([ChatService.me]),
+      });
+    } catch (e) {
+      _say('Could not delete: $e');
+    }
+  }
+
+  Future<void> _deleteForEveryone(MessageDoc message) async {
+    final data = message.data();
+    final url = data['imageUrl'] as String? ?? '';
+    final newest = _messages?.first.id == message.id;
+
+    try {
+      await message.reference.update({
+        'deleted': true,
+        'text': '',
+        'imageUrl': '',
+        'replyText': null,
+        'reactions': <String, dynamic>{},
+      });
       if (newest) {
-        await ChatService.chat(widget.otherUid)
-            .update({'lastMessage': 'Message deleted'});
+        await ChatService.touch(
+          _chatId,
+          {'lastMessage': 'Message deleted'},
+        );
+      }
+      // Stickers stay, because they can be sent again
+      if (url.isNotEmpty && data['sticker'] != true) {
+        final name = Uri.parse(url).pathSegments.last;
+        await Supabase.instance.client.storage
+            .from('avatars')
+            .remove(['${ChatService.me}/$name']);
       }
     } catch (e) {
       _say('Could not delete: $e');
     }
   }
 
-  void _actions(QueryDocumentSnapshot<Map<String, dynamic>> message) {
+  void _actions(MessageDoc message) {
     final data = message.data();
     final mine = data['senderId'] == ChatService.me;
+    final gone = data['deleted'] == true;
     final text = data['text'] as String? ?? '';
+    final url = data['imageUrl'] as String? ?? '';
+    final sticker = data['sticker'] == true;
 
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.white,
-      builder: (sheet) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.reply),
-              title: const Text('Reply'),
-              onTap: () {
-                Navigator.pop(sheet);
-                setState(() {
-                  _editing = null;
-                  _replyText = text.isEmpty ? '📷 Photo' : text;
-                });
-              },
+      isScrollControlled: true,
+      builder: (sheet) {
+        Widget item(
+          IconData icon,
+          String label,
+          VoidCallback action, {
+          Color? color,
+        }) {
+          return ListTile(
+            dense: true,
+            leading: Icon(icon, color: color),
+            title: Text(label, style: TextStyle(color: color)),
+            onTap: () {
+              Navigator.pop(sheet);
+              action();
+            },
+          );
+        }
+
+        return SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!gone)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        for (final emoji in _reactions)
+                          GestureDetector(
+                            onTap: () {
+                              Navigator.pop(sheet);
+                              _react(message, emoji);
+                            },
+                            child: Text(
+                              emoji,
+                              style: const TextStyle(fontSize: 30),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                if (!gone)
+                  item(Icons.reply, 'Reply', () {
+                    setState(() {
+                      _editing = null;
+                      _replyText = sticker
+                          ? 'Sticker'
+                          : text.isEmpty
+                              ? '📷 Photo'
+                              : text;
+                    });
+                  }),
+                if (!gone && text.isNotEmpty)
+                  item(Icons.copy_outlined, 'Copy', () {
+                    Clipboard.setData(ClipboardData(text: text));
+                  }),
+                if (!gone && sticker)
+                  item(Icons.star_border, 'Add to favorites', () async {
+                    await addFavorite(url);
+                    _say('Added to favorites');
+                  }),
+                if (!gone && mine && text.isNotEmpty && data['bigEmoji'] != true)
+                  item(Icons.edit_outlined, 'Edit message', () {
+                    setState(() {
+                      _replyText = null;
+                      _editing = message;
+                      _text.text = text;
+                    });
+                  }),
+                item(Icons.visibility_off_outlined, 'Delete for me', () {
+                  _deleteForMe(message);
+                }),
+                if (mine && !gone)
+                  item(
+                    Icons.delete_outline,
+                    'Delete for everyone',
+                    () => _deleteForEveryone(message),
+                    color: Colors.red,
+                  ),
+              ],
             ),
-            if (text.isNotEmpty)
-              ListTile(
-                leading: const Icon(Icons.copy_outlined),
-                title: const Text('Copy'),
-                onTap: () {
-                  Navigator.pop(sheet);
-                  Clipboard.setData(ClipboardData(text: text));
-                },
-              ),
-            if (mine && text.isNotEmpty)
-              ListTile(
-                leading: const Icon(Icons.edit_outlined),
-                title: const Text('Edit message'),
-                onTap: () {
-                  Navigator.pop(sheet);
-                  setState(() {
-                    _replyText = null;
-                    _editing = message;
-                    _text.text = text;
-                  });
-                },
-              ),
-            if (mine)
-              ListTile(
-                leading: const Icon(Icons.delete_outline, color: Colors.red),
-                title: const Text(
-                  'Delete message',
-                  style: TextStyle(color: Colors.red),
-                ),
-                onTap: () {
-                  Navigator.pop(sheet);
-                  _delete(message);
-                },
-              ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
+  }
+
+  Future<void> _menu(String choice) async {
+    if (choice == 'search') {
+      setState(() => _searching = true);
+      _listenMessages(300);
+    } else if (choice == 'info') {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => GroupInfoScreen(groupId: _chatId)),
+      );
+    } else if (choice == 'clear') {
+      final yes = await ChatService.confirm(
+        context,
+        'Clear this chat for you?',
+        'Clear',
+      );
+      if (!yes || !mounted) return;
+      setState(() => _clearedAt = DateTime.now());
+      await ChatService.clear(_chatId);
+    } else if (choice == 'delete') {
+      final yes = await ChatService.confirm(
+        context,
+        'Delete this chat for you?',
+        'Delete',
+      );
+      if (!yes || !mounted) return;
+      await ChatService.hide(_chatId);
+      if (mounted) Navigator.pop(context);
+    }
   }
 
   void _openImage(String url) {
@@ -361,106 +646,202 @@ class _RealChatScreenState extends State<RealChatScreen> {
     return MaterialLocalizations.of(context).formatMediumDate(date);
   }
 
-  Widget _bubble(
-    QueryDocumentSnapshot<Map<String, dynamic>> message,
-    bool seen,
-  ) {
-    final data = message.data();
-    final mine = data['senderId'] == ChatService.me;
-    final text = data['text'] as String? ?? '';
-    final imageUrl = data['imageUrl'] as String? ?? '';
-    final reply = data['replyText'] as String?;
-    final soft = mine ? Colors.white60 : Colors.black45;
+  // My messages that someone has not read yet
+  Set<String> _unseen(List<MessageDoc> messages) {
+    final unread = _chat['unread'] as Map<String, dynamic>? ?? {};
+    final result = <String>{};
 
-    return GestureDetector(
-      onLongPress: () => _actions(message),
-      child: Align(
-        alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-        child: Container(
-          constraints: BoxConstraints(
-            maxWidth: MediaQuery.of(context).size.width * 0.78,
-          ),
-          margin: const EdgeInsets.only(bottom: 10),
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
-          decoration: BoxDecoration(
-            color: mine ? Colors.black : const Color(0xFFF1F1F1),
-            borderRadius: BorderRadius.only(
-              topLeft: const Radius.circular(18),
-              topRight: const Radius.circular(18),
-              bottomLeft: Radius.circular(mine ? 18 : 4),
-              bottomRight: Radius.circular(mine ? 4 : 18),
+    for (final uid in _members) {
+      if (uid == ChatService.me) continue;
+      var left = (unread[uid] as num?)?.toInt() ?? 0;
+      for (final message in messages) {
+        if (left <= 0) break;
+        final sender = message.data()['senderId'];
+        if (sender == uid) continue;
+        left--;
+        if (sender == ChatService.me) result.add(message.id);
+      }
+    }
+    return result;
+  }
+
+  Widget _bubble(MessageDoc message, bool seen) {
+    final data = message.data();
+    final sender = data['senderId'] as String? ?? '';
+    final mine = sender == ChatService.me;
+    final gone = data['deleted'] == true;
+    final text = data['text'] as String? ?? '';
+    final url = data['imageUrl'] as String? ?? '';
+    final reply = data['replyText'] as String?;
+    final sticker = data['sticker'] == true && !gone;
+    final bigEmoji = data['bigEmoji'] == true && !gone;
+    final bare = sticker || bigEmoji;
+    final dark = mine && !bare;
+    final soft = dark ? Colors.white60 : Colors.black45;
+    final reactions = data['reactions'] as Map<String, dynamic>? ?? {};
+
+    final counts = <String, int>{};
+    for (final emoji in reactions.values) {
+      counts['$emoji'] = (counts['$emoji'] ?? 0) + 1;
+    }
+
+    final content = Container(
+      constraints: BoxConstraints(
+        maxWidth: MediaQuery.of(context).size.width * 0.74,
+      ),
+      padding: bare
+          ? EdgeInsets.zero
+          : const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+      decoration: bare
+          ? null
+          : BoxDecoration(
+              color: mine ? Colors.black : const Color(0xFFF1F1F1),
+              borderRadius: BorderRadius.only(
+                topLeft: const Radius.circular(18),
+                topRight: const Radius.circular(18),
+                bottomLeft: Radius.circular(mine ? 18 : 4),
+                bottomRight: Radius.circular(mine ? 4 : 18),
+              ),
             ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_isGroup && !mine)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 3),
+              child: Text(
+                _name(sender),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          if (reply != null && reply.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                '↪ $reply',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: soft, fontSize: 11),
+              ),
+            ),
+          if (gone)
+            Text(
+              '🚫 This message was deleted',
+              style: TextStyle(
+                color: soft,
+                fontSize: 13,
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+          if (sticker)
+            Image.network(
+              url,
+              width: 140,
+              height: 140,
+              errorBuilder: (_, __, ___) =>
+                  const Icon(Icons.broken_image_outlined, size: 50),
+            )
+          else if (url.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: GestureDetector(
+                onTap: () => _openImage(url),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.network(
+                    url,
+                    width: 220,
+                    height: 240,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) =>
+                        const Icon(Icons.broken_image_outlined, size: 50),
+                  ),
+                ),
+              ),
+            ),
+          if (text.isNotEmpty)
+            Text(
+              text,
+              style: TextStyle(
+                color: dark ? Colors.white : Colors.black,
+                fontSize: bigEmoji ? 64 : 14,
+                height: 1.4,
+              ),
+            ),
+          const SizedBox(height: 4),
+          Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (reply != null && reply.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Text(
-                    '↪ $reply',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: soft, fontSize: 11),
-                  ),
-                ),
-              if (imageUrl.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: GestureDetector(
-                    onTap: () => _openImage(imageUrl),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: Image.network(
-                        imageUrl,
-                        width: 220,
-                        height: 240,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => const Icon(
-                          Icons.broken_image_outlined,
-                          color: Colors.grey,
-                          size: 50,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              if (text.isNotEmpty)
-                Text(
-                  text,
-                  style: TextStyle(
-                    color: mine ? Colors.white : Colors.black,
-                    fontSize: 14,
-                    height: 1.4,
-                  ),
-                ),
-              const SizedBox(height: 4),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (data['edited'] == true)
-                    Text('Edited  ', style: TextStyle(color: soft, fontSize: 9)),
-                  Text(
-                    TimeOfDay.fromDateTime(_date(data)).format(context),
-                    style: TextStyle(color: soft, fontSize: 9),
-                  ),
-                  if (mine) ...[
-                    const SizedBox(width: 4),
-                    Icon(
-                      message.metadata.hasPendingWrites
-                          ? Icons.schedule
-                          : seen
-                              ? Icons.done_all
-                              : Icons.done,
-                      size: 14,
-                      color: seen ? Colors.white : Colors.white60,
-                    ),
-                  ],
-                ],
+              if (data['edited'] == true && !gone)
+                Text('Edited  ', style: TextStyle(color: soft, fontSize: 9)),
+              Text(
+                TimeOfDay.fromDateTime(_date(data)).format(context),
+                style: TextStyle(color: soft, fontSize: 9),
               ),
+              if (mine && !gone) ...[
+                const SizedBox(width: 4),
+                Icon(
+                  message.metadata.hasPendingWrites
+                      ? Icons.schedule
+                      : seen
+                          ? Icons.done_all
+                          : Icons.done,
+                  size: 14,
+                  color: soft,
+                ),
+              ],
             ],
           ),
+        ],
+      ),
+    );
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onLongPress: () => _actions(message),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Row(
+          mainAxisAlignment:
+              mine ? MainAxisAlignment.end : MainAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            if (_isGroup && !mine) ...[
+              chatAvatar(_people.of(sender)?.profilePictureUrl, radius: 14),
+              const SizedBox(width: 6),
+            ],
+            Column(
+              crossAxisAlignment:
+                  mine ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+              children: [
+                content,
+                if (counts.isNotEmpty)
+                  Container(
+                    margin: const EdgeInsets.only(top: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFE5E5E5)),
+                    ),
+                    child: Text(
+                      counts.entries
+                          .map((e) =>
+                              e.value > 1 ? '${e.key} ${e.value}' : e.key)
+                          .join('  '),
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ),
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -469,28 +850,36 @@ class _RealChatScreenState extends State<RealChatScreen> {
   Widget _list() {
     if (_error != null) return Center(child: Text(_error!));
 
-    final messages = _messages;
-    if (messages == null) {
+    final all = _messages;
+    if (all == null) {
       return const Center(
         child: CircularProgressIndicator(color: Colors.black),
       );
     }
+
+    final query = _searching ? _search.text.trim().toLowerCase() : '';
+    final messages = all.where((message) {
+      final data = message.data();
+      final deletedFor = data['deletedFor'] as List? ?? const [];
+      if (deletedFor.contains(ChatService.me)) return false;
+      if (_clearedAt != null && !_date(data).isAfter(_clearedAt!)) {
+        return false;
+      }
+      return query.isEmpty ||
+          (data['text'] as String? ?? '').toLowerCase().contains(query);
+    }).toList();
+
     if (messages.isEmpty) {
-      return const Center(child: Text('Say hi 👋'));
+      return Center(
+        child: Text(query.isEmpty ? 'Say hi 👋' : 'Nothing found'),
+      );
     }
 
-    // My newest messages they have not read yet
-    final unseen = <String>{};
-    for (final message in messages) {
-      if (unseen.length >= _theyHaveNotRead) break;
-      if (message.data()['senderId'] == ChatService.me) {
-        unseen.add(message.id);
-      }
-    }
+    final unseen = _unseen(all);
 
     return ListView.builder(
       reverse: true,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       itemCount: messages.length,
       itemBuilder: (context, index) {
         final message = messages[index];
@@ -499,6 +888,7 @@ class _RealChatScreenState extends State<RealChatScreen> {
             !DateUtils.isSameDay(date, _date(messages[index + 1].data()));
 
         return Column(
+          key: ValueKey(message.id),
           children: [
             if (newDay)
               Padding(
@@ -523,8 +913,7 @@ class _RealChatScreenState extends State<RealChatScreen> {
       ),
       child: Column(
         children: [
-          if (_sendingPhoto)
-            const LinearProgressIndicator(color: Colors.black),
+          if (_busy) const LinearProgressIndicator(color: Colors.black),
           if (_editing != null || _replyText != null)
             Row(
               children: [
@@ -555,12 +944,13 @@ class _RealChatScreenState extends State<RealChatScreen> {
           Row(
             children: [
               IconButton(
-                onPressed: _sendingPhoto ? null : _choosePhoto,
+                onPressed: _busy ? null : _attach,
                 icon: const Icon(Icons.add_circle_outline, color: Colors.black),
               ),
               Expanded(
                 child: TextField(
                   controller: _text,
+                  onChanged: _onType,
                   minLines: 1,
                   maxLines: 4,
                   textCapitalization: TextCapitalization.sentences,
@@ -586,8 +976,11 @@ class _RealChatScreenState extends State<RealChatScreen> {
                 child: const CircleAvatar(
                   radius: 22,
                   backgroundColor: Colors.black,
-                  child: Icon(Icons.send_rounded,
-                      color: Colors.white, size: 19),
+                  child: Icon(
+                    Icons.send_rounded,
+                    color: Colors.white,
+                    size: 19,
+                  ),
                 ),
               ),
             ],
@@ -597,207 +990,121 @@ class _RealChatScreenState extends State<RealChatScreen> {
     );
   }
 
+  Widget _title() {
+    final person = _isGroup ? null : _people.of(widget.otherUid!);
+    final name = _isGroup
+        ? _chat['name'] as String? ?? 'Group'
+        : person?.fullName ?? '';
+    final picture = _isGroup
+        ? _chat['photoUrl'] as String?
+        : person?.profilePictureUrl;
+
+    var status = _typingText();
+    if (status.isEmpty) {
+      status = _isGroup
+          ? '${_members.length} members'
+          : _people.status(widget.otherUid!);
+    }
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => _isGroup
+              ? GroupInfoScreen(groupId: _chatId)
+              : UserProfileScreen(uid: widget.otherUid!),
+        ),
+      ),
+      child: Row(
+        children: [
+          chatAvatar(
+            picture,
+            radius: 19,
+            icon: _isGroup ? Icons.groups : Icons.person,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                if (status.isNotEmpty)
+                  Text(
+                    status,
+                    style: const TextStyle(fontSize: 11, color: Colors.grey),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  PreferredSizeWidget _bar() {
+    return AppBar(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.white,
+      foregroundColor: Colors.black,
+      elevation: 0,
+      titleSpacing: 0,
+      title: _searching
+          ? TextField(
+              controller: _search,
+              autofocus: true,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                hintText: 'Search messages',
+                border: InputBorder.none,
+              ),
+            )
+          : _title(),
+      actions: [
+        if (_searching)
+          IconButton(
+            icon: const Icon(Icons.close),
+            onPressed: () {
+              _search.clear();
+              setState(() => _searching = false);
+              _listenMessages(60);
+            },
+          )
+        else
+          PopupMenuButton<String>(
+            onSelected: _menu,
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: 'search', child: Text('Search')),
+              if (_isGroup)
+                const PopupMenuItem(value: 'info', child: Text('Group info')),
+              const PopupMenuItem(value: 'clear', child: Text('Clear chat')),
+              const PopupMenuItem(value: 'delete', child: Text('Delete chat')),
+            ],
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final picture = _other?.profilePictureUrl;
     final tight = MediaQuery.of(context).orientation == Orientation.landscape &&
         MediaQuery.of(context).viewInsets.bottom > 0;
 
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: tight
-          ? null
-          : AppBar(
-              backgroundColor: Colors.white,
-              surfaceTintColor: Colors.white,
-              foregroundColor: Colors.black,
-              elevation: 0,
-              titleSpacing: 0,
-              title: GestureDetector(
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => UserProfileScreen(uid: widget.otherUid),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 19,
-                      backgroundColor: const Color(0xFFEEEEEE),
-                      backgroundImage: picture == null || picture.isEmpty
-                          ? null
-                          : NetworkImage(picture),
-                      child: picture == null || picture.isEmpty
-                          ? const Icon(Icons.person, color: Colors.black54)
-                          : null,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _other?.fullName ?? '',
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          if (_other != null)
-                            Text(
-                              '@${_other!.username}',
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: Colors.grey,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+      appBar: tight && !_searching ? null : _bar(),
       body: SafeArea(
         child: Column(
           children: [
             Expanded(child: _list()),
             _composer(),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ---------------- FIND SOMEONE ----------------
-
-class FindPeopleScreen extends StatefulWidget {
-  const FindPeopleScreen({super.key});
-
-  @override
-  State<FindPeopleScreen> createState() => _FindPeopleScreenState();
-}
-
-class _FindPeopleScreenState extends State<FindPeopleScreen> {
-  List<ProfileModel> _people = [];
-  bool _loading = true;
-  String? _error;
-  String _query = '';
-  Timer? _wait;
-
-  @override
-  void initState() {
-    super.initState();
-    _search('');
-  }
-
-  @override
-  void dispose() {
-    _wait?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _search(String query) async {
-    _query = query;
-    try {
-      final result = await FirebaseFirestore.instance
-          .collection('users')
-          .orderBy('username')
-          .startAt([query])
-          .endAt(['$query\uf8ff'])
-          .limit(20)
-          .get();
-
-      if (!mounted || _query != query) return;
-
-      setState(() {
-        _people = result.docs
-            .where((doc) => doc.id != ChatService.me)
-            .map((doc) => ProfileModel.fromMap(doc.data()))
-            .toList();
-        _loading = false;
-        _error = null;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = 'Could not search: $e';
-        _loading = false;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        title: const Text('New chat'),
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: TextField(
-                decoration: const InputDecoration(
-                  hintText: 'Search by username',
-                  prefixIcon: Icon(Icons.search),
-                ),
-                onChanged: (value) {
-                  _wait?.cancel();
-                  _wait = Timer(const Duration(milliseconds: 400), () {
-                    _search(value.trim().toLowerCase().replaceFirst('@', ''));
-                  });
-                },
-              ),
-            ),
-            Expanded(
-              child: _loading
-                  ? const Center(
-                      child: CircularProgressIndicator(color: Colors.black),
-                    )
-                  : _error != null
-                      ? Center(child: Text(_error!))
-                      : _people.isEmpty
-                          ? const Center(child: Text('No one found'))
-                          : ListView.builder(
-                              itemCount: _people.length,
-                              itemBuilder: (context, index) {
-                                final person = _people[index];
-                                final url = person.profilePictureUrl;
-
-                                return ListTile(
-                                  leading: CircleAvatar(
-                                    backgroundColor: const Color(0xFFEEEEEE),
-                                    backgroundImage:
-                                        url == null || url.isEmpty
-                                            ? null
-                                            : NetworkImage(url),
-                                    child: url == null || url.isEmpty
-                                        ? const Icon(Icons.person,
-                                            color: Colors.black54)
-                                        : null,
-                                  ),
-                                  title: Text(person.fullName),
-                                  subtitle: Text('@${person.username}'),
-                                  onTap: () => Navigator.pushReplacement(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => RealChatScreen(
-                                        otherUid: person.uid,
-                                      ),
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-            ),
           ],
         ),
       ),
