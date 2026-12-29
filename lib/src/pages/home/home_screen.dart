@@ -229,16 +229,7 @@ class WayvPostCard extends StatelessWidget {
               children: [
                 GestureDetector(
                   onTap: () => _openProfile(context),
-                  child: CircleAvatar(
-                    radius: 21,
-                    backgroundColor: const Color(0xFFEAEAEA),
-                    backgroundImage: post.userPhotoUrl == null
-                        ? null
-                        : NetworkImage(post.userPhotoUrl!),
-                    child: post.userPhotoUrl == null
-                        ? const Icon(Icons.person, color: Colors.black54)
-                        : null,
-                  ),
+                  child: LivePhoto(uid: post.uid, oldUrl: post.userPhotoUrl),
                 ),
                 const SizedBox(width: 11),
                 Expanded(
