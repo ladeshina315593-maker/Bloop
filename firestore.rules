@@ -68,6 +68,14 @@ service cloud.firestore {
       }
 
       match /comments/{commentId} {
+        match /likes/{userId} {
+          allow read: if request.auth != null;
+          allow create: if request.auth != null
+            && request.auth.token.email_verified == true
+            && request.auth.uid == userId;
+          allow delete: if request.auth != null && request.auth.uid == userId;
+        }
+
         allow read: if request.auth != null;
         allow create: if request.auth != null
           && request.auth.token.email_verified == true
@@ -80,6 +88,51 @@ service cloud.firestore {
         allow delete: if request.auth != null
           && (resource.data.uid == request.auth.uid
             || get(/databases/$(database)/documents/posts/$(postId)).data.uid == request.auth.uid);
+
+        match /likes/{userId} {
+          allow read: if request.auth != null;
+          allow create: if request.auth != null
+            && request.auth.token.email_verified == true
+            && request.auth.uid == userId;
+          allow delete: if request.auth != null && request.auth.uid == userId;
+        }
+
+        match /likes/{userId} {
+          allow read: if request.auth != null;
+          allow create: if request.auth != null
+            && request.auth.token.email_verified == true
+            && request.auth.uid == userId;
+          allow delete: if request.auth != null && request.auth.uid == userId;
+        }
+      }
+    }
+
+    match /chats/{chatId} {
+      allow get: if request.auth != null && request.auth.uid in chatId.split('_');
+      allow list: if request.auth != null && request.auth.uid in resource.data.members;
+      allow create, update: if request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.uid in chatId.split('_')
+        && request.resource.data.members.size() == 2
+        && chatId == request.resource.data.members[0] + '_' + request.resource.data.members[1];
+
+      match /messages/{messageId} {
+        allow read: if request.auth != null && request.auth.uid in chatId.split('_');
+        allow create: if request.auth != null
+          && request.auth.token.email_verified == true
+          && request.auth.uid in chatId.split('_')
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 1000
+          && (request.resource.data.imageUrl == ''
+            || request.resource.data.imageUrl.matches('https://cupwijsimcklhplfgkuh[.]supabase[.]co/storage/v1/object/public/avatars/.*'))
+          && request.resource.data.createdAt == request.time;
+        allow update: if request.auth != null
+          && resource.data.senderId == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'edited'])
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 1000;
+        allow delete: if request.auth != null && resource.data.senderId == request.auth.uid;
       }
     }
   }
