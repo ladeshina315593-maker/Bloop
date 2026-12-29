@@ -12,6 +12,50 @@ import 'edit_profile_screen.dart' show FramedAvatar;
 DocumentReference<Map<String, dynamic>> _user(String uid) =>
     FirebaseFirestore.instance.collection('users').doc(uid);
 
+// A profile picture that changes as soon as its owner changes it
+class LivePhoto extends StatefulWidget {
+  final String uid;
+  final String? oldUrl;
+  final double radius;
+
+  const LivePhoto({
+    super.key,
+    required this.uid,
+    this.oldUrl,
+    this.radius = 21,
+  });
+
+  @override
+  State<LivePhoto> createState() => _LivePhotoState();
+}
+
+class _LivePhotoState extends State<LivePhoto> {
+  late final Stream<DocumentSnapshot<Map<String, dynamic>>> _stream =
+      _user(widget.uid).snapshots();
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: _stream,
+      builder: (context, snapshot) {
+        final data = snapshot.data?.data();
+        final url = data == null
+            ? widget.oldUrl
+            : data['profilePictureUrl'] as String?;
+        final has = url != null && url.isNotEmpty;
+
+        return CircleAvatar(
+          radius: widget.radius,
+          backgroundColor: const Color(0xFFEAEAEA),
+          backgroundImage: has ? NetworkImage(url) : null,
+          child:
+              has ? null : const Icon(Icons.person, color: Colors.black54),
+        );
+      },
+    );
+  }
+}
+
 // Live number of followers or following
 class FollowCount extends StatefulWidget {
   final String uid;
@@ -152,51 +196,81 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     );
   }
 
+  bool _scrolled = false;
+
+  bool _onScroll(ScrollNotification notification) {
+    if (notification.depth != 0) return false;
+    final scrolled = notification.metrics.pixels > 60;
+    if (scrolled != _scrolled) setState(() => _scrolled = scrolled);
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final top = MediaQuery.of(context).padding.top;
+
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
-        foregroundColor: Colors.black,
-        elevation: 0,
-      ),
-      body: SafeArea(
-        child: FutureBuilder<ProfileModel?>(
-          future: _profile,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState != ConnectionState.done) {
-              return const Center(
-                child: CircularProgressIndicator(color: Colors.black),
-              );
-            }
-
-            final profile = snapshot.data;
-            if (profile == null) {
-              return const Center(child: Text('Profile not found'));
-            }
-
-            return StreamBuilder<List<Post>>(
-              stream: _posts,
-              builder: (context, postSnapshot) {
-                final posts = postSnapshot.data ?? [];
-
-                return ListView(
-                  padding: const EdgeInsets.only(bottom: 30),
-                  children: [
-                    _header(profile),
-                    _about(profile),
-                    _stats(posts.length),
-                    if (widget.uid != _me) _buttons(),
-                    const Divider(height: 28),
-                    _grid(posts),
-                  ],
+      body: Stack(
+        children: [
+          FutureBuilder<ProfileModel?>(
+            future: _profile,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState != ConnectionState.done) {
+                return const Center(
+                  child: CircularProgressIndicator(color: Colors.black),
                 );
-              },
-            );
-          },
-        ),
+              }
+
+              final profile = snapshot.data;
+              if (profile == null) {
+                return const Center(child: Text('Profile not found'));
+              }
+
+              return StreamBuilder<List<Post>>(
+                stream: _posts,
+                builder: (context, postSnapshot) {
+                  final posts = postSnapshot.data ?? [];
+
+                  return NotificationListener<ScrollNotification>(
+                    onNotification: _onScroll,
+                    child: ListView(
+                      padding: const EdgeInsets.only(bottom: 30),
+                      children: [
+                        _header(profile),
+                        _about(profile),
+                        _stats(posts.length),
+                        if (widget.uid != _me) _buttons(),
+                        const Divider(height: 28),
+                        _grid(posts),
+                      ],
+                    ),
+                  );
+                },
+              );
+            },
+          ),
+          if (_scrolled)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: top + 56,
+              child: const ColoredBox(color: Colors.white),
+            ),
+          Positioned(
+            top: top + 8,
+            left: 12,
+            child: Material(
+              color: const Color(0xD9FFFFFF),
+              shape: const CircleBorder(),
+              child: IconButton(
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.arrow_back, color: Colors.black),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -204,9 +278,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
   Widget _header(ProfileModel profile) {
     final cover = profile.backgroundUrl;
     final picture = profile.profilePictureUrl;
+    final top = MediaQuery.of(context).padding.top;
 
     return SizedBox(
-      height: 210,
+      height: top + 235,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
@@ -214,16 +289,32 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             top: 0,
             left: 0,
             right: 0,
-            height: 155,
-            child: ColoredBox(
-              color: const Color(0xFFEAEAEA),
-              child: cover == null || cover.isEmpty
-                  ? null
-                  : Image.network(
-                      cover,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const SizedBox(),
+            height: top + 180,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                const ColoredBox(color: Color(0xFFEAEAEA)),
+                if (cover != null && cover.isNotEmpty)
+                  Image.network(
+                    cover,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const SizedBox(),
+                  ),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Color(0x00FFFFFF),
+                        Color(0x99FFFFFF),
+                        Colors.white,
+                      ],
+                      stops: [0.5, 0.82, 1.0],
                     ),
+                  ),
+                ),
+              ],
             ),
           ),
           Positioned(
@@ -240,7 +331,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           Positioned(
             left: 150,
             right: 16,
-            bottom: 6,
+            bottom: 16,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -249,7 +340,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 21,
+                    fontSize: 23,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
