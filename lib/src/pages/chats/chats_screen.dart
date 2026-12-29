@@ -1,12 +1,9 @@
-
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
-import '../../models/profile_model.dart';
-import 'chat_routes.dart';
-import 'chat_data.dart';
+import 'chat_extras.dart';
 import 'real_chat.dart';
 
 class ChatsScreen extends StatefulWidget {
@@ -20,10 +17,11 @@ class _ChatsScreenState extends State<ChatsScreen> {
   final TextEditingController searchController =
       TextEditingController();
 
-  final Map<String, ProfileModel> _people = {};
-  final Map<String, StreamSubscription<dynamic>> _peopleSubs = {};
-  List<Map<String, dynamic>> _realChats = [];
+  final People _people = People();
+  final PresenceKeeper _presence = PresenceKeeper();
+  List<Map<String, dynamic>> _chats = [];
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _chatSub;
+  Timer? _clock;
   String? _error;
 
   void _listen() {
@@ -34,27 +32,42 @@ class _ChatsScreenState extends State<ChatsScreen> {
 
         for (final doc in snapshot.docs) {
           final data = doc.data();
+          final isGroup = data['isGroup'] == true;
+          final updated =
+              (data['updatedAt'] as Timestamp?)?.toDate() ?? DateTime.now();
+          final hidden = (data['hidden'] as Map<String, dynamic>?)?[me];
+          final cleared = (data['cleared'] as Map<String, dynamic>?)?[me];
+
+          if (data['lastMessage'] == null) continue;
+          if (hidden is Timestamp && !updated.isAfter(hidden.toDate())) {
+            continue;
+          }
+
           final members = List<String>.from(data['members'] as List);
-          final other = members.firstWhere(
-            (uid) => uid != me,
-            orElse: () => me,
-          );
           final unread = data['unread'] as Map<String, dynamic>?;
+          final empty =
+              cleared is Timestamp && !updated.isAfter(cleared.toDate());
 
           chats.add({
-            'uid': other,
-            'message': data['lastMessage'] ?? '',
+            'id': doc.id,
+            'isGroup': isGroup,
+            'uid': isGroup
+                ? null
+                : members.firstWhere((uid) => uid != me, orElse: () => me),
+            'groupName': data['name'],
+            'groupPhoto': data['photoUrl'],
+            'message': empty ? '' : data['lastMessage'] ?? '',
             'unread': (unread?[me] as num?)?.toInt() ?? 0,
-            '_lastUpdated':
-                (data['updatedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
-            'isGroup': false,
+            '_lastUpdated': updated,
           });
-          _loadPerson(other);
         }
+
+        chats.sort((a, b) => (b['_lastUpdated'] as DateTime)
+            .compareTo(a['_lastUpdated'] as DateTime));
 
         if (mounted) {
           setState(() {
-            _realChats = chats;
+            _chats = chats;
             _error = null;
           });
         }
@@ -62,23 +75,6 @@ class _ChatsScreenState extends State<ChatsScreen> {
       onError: (e) {
         if (mounted) setState(() => _error = 'Could not load chats');
       },
-    );
-  }
-
-  // Keeps names and pictures up to date
-  void _loadPerson(String uid) {
-    _peopleSubs.putIfAbsent(
-      uid,
-      () => FirebaseFirestore.instance
-          .collection('users')
-          .doc(uid)
-          .snapshots()
-          .listen((snapshot) {
-        final data = snapshot.data();
-        if (data != null && mounted) {
-          setState(() => _people[uid] = ProfileModel.fromMap(data));
-        }
-      }, onError: (_) {}),
     );
   }
 
@@ -90,34 +86,29 @@ class _ChatsScreenState extends State<ChatsScreen> {
   }
 
   List<Map<String, dynamic>> get allConversations {
-    final chats = <Map<String, dynamic>>[];
+    return [
+      for (final original in _chats) _withDetails(original),
+    ];
+  }
 
-    for (final original in _realChats) {
-      final chat = Map<String, dynamic>.from(original);
-      final person = _people[chat['uid']];
+  Map<String, dynamic> _withDetails(Map<String, dynamic> original) {
+    final chat = Map<String, dynamic>.from(original);
+    final uid = chat['uid'] as String?;
+
+    if (uid == null) {
+      chat['name'] = chat['groupName'] ?? 'Group';
+      chat['username'] = '';
+      chat['photo'] = chat['groupPhoto'];
+      chat['online'] = false;
+    } else {
+      final person = _people.of(uid);
       chat['name'] = person?.fullName ?? 'WAYV user';
       chat['username'] = '@${person?.username ?? ''}';
       chat['photo'] = person?.profilePictureUrl;
-      chat['time'] = _timeLabel(chat['_lastUpdated'] as DateTime);
-      chats.add(chat);
+      chat['online'] = _people.isOnline(uid);
     }
-
-    for (final original in ChatData.instance.groups) {
-      chats.add(Map<String, dynamic>.from(original));
-    }
-
-    chats.sort((a, b) {
-      final aUpdated = a['_lastUpdated'] as DateTime?;
-      final bUpdated = b['_lastUpdated'] as DateTime?;
-
-      if (aUpdated == null && bUpdated == null) return 0;
-      if (aUpdated == null) return 1;
-      if (bUpdated == null) return -1;
-
-      return bUpdated.compareTo(aUpdated);
-    });
-
-    return chats;
+    chat['time'] = _timeLabel(chat['_lastUpdated'] as DateTime);
+    return chat;
   }
 
   List<Map<String, dynamic>> get filteredConversations {
@@ -134,56 +125,85 @@ class _ChatsScreenState extends State<ChatsScreen> {
     }).toList();
   }
 
+  void _go(Widget screen) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+  }
+
   void openConversation(Map<String, dynamic> chat) {
-    if (chat['isGroup'] == true) {
-      ChatRoutes.openGroupConversation(
-        context,
-        groupId: chat['id'].toString(),
-        groupName: chat['name'].toString(),
-        members: List<String>.from(chat['members'] as List),
-      );
-      return;
+    _go(chat['isGroup'] == true
+        ? RealChatScreen(groupId: chat['id'] as String)
+        : RealChatScreen(otherUid: chat['uid'] as String));
+  }
+
+  void openNewChat() => _go(const PeoplePicker());
+
+  void openCreateGroup() => _go(const NewGroupScreen());
+
+  // Hold a chat to clear or delete it
+  void _chatOptions(Map<String, dynamic> chat) {
+    final id = chat['id'] as String;
+
+    Future<void> run(String title, String yes, Future<void> Function() action)
+        async {
+      if (await ChatService.confirm(context, title, yes)) await action();
     }
 
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => RealChatScreen(otherUid: chat['uid'] as String),
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.cleaning_services_outlined),
+              title: const Text('Clear chat'),
+              onTap: () {
+                Navigator.pop(sheet);
+                run('Clear this chat for you?', 'Clear',
+                    () => ChatService.clear(id));
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline, color: Colors.red),
+              title: const Text(
+                'Delete chat',
+                style: TextStyle(color: Colors.red),
+              ),
+              onTap: () {
+                Navigator.pop(sheet);
+                run('Delete this chat for you?', 'Delete',
+                    () => ChatService.hide(id));
+              },
+            ),
+          ],
+        ),
       ),
     );
-  }
-
-  void openNewChat() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const FindPeopleScreen()),
-    );
-  }
-
-  void openCreateGroup() {
-    ChatRoutes.openCreateGroup(context);
   }
 
   @override
   void initState() {
     super.initState();
-    ChatData.instance.addListener(refreshChats);
+    _people.addListener(refreshChats);
+    _presence.start();
     _listen();
+    _clock = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => refreshChats(),
+    );
   }
 
   void refreshChats() {
-    if (mounted) {
-      setState(() {});
-    }
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
-    ChatData.instance.removeListener(refreshChats);
+    _presence.stop();
     _chatSub?.cancel();
-    for (final sub in _peopleSubs.values) {
-      sub.cancel();
-    }
+    _clock?.cancel();
+    _people.dispose();
     searchController.dispose();
     super.dispose();
   }
@@ -337,6 +357,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
 
     return InkWell(
       onTap: () => openConversation(chat),
+      onLongPress: () => _chatOptions(chat),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 15),
         child: Row(
@@ -350,16 +371,13 @@ class _ChatsScreenState extends State<ChatsScreen> {
                           (chat['photo'] as String).isEmpty
                       ? null
                       : NetworkImage(chat['photo'] as String),
-                  child: isGroup
-                      ? const Icon(
-                          Icons.groups,
-                          color: Colors.black,
-                          size: 23,
+                  child: chat['photo'] == null ||
+                          (chat['photo'] as String).isEmpty
+                      ? Icon(
+                          isGroup ? Icons.groups : Icons.person,
+                          color: Colors.black54,
                         )
-                      : chat['photo'] == null ||
-                              (chat['photo'] as String).isEmpty
-                          ? const Icon(Icons.person, color: Colors.black54)
-                          : null,
+                      : null,
                 ),
                 if (online && !isGroup)
                   Positioned(
