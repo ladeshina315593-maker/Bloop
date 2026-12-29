@@ -8,6 +8,9 @@ import 'package:flutter/services.dart';
 import 'package:gal/gal.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
+
+import '../profile/user_profile_screen.dart'
+    show LivePhoto, UserProfileScreen;
 import 'package:supabase_flutter/supabase_flutter.dart'
     show Supabase, FileOptions;
 
@@ -531,9 +534,14 @@ class _CommentsSheet extends StatefulWidget {
 
 class _CommentsSheetState extends State<_CommentsSheet> {
   final _text = TextEditingController();
+  final _focus = FocusNode();
   late final CollectionReference<Map<String, dynamic>> _comments;
   late final Stream<QuerySnapshot<Map<String, dynamic>>> _stream;
   bool _sending = false;
+
+  // Who I am replying to
+  String? _parentId;
+  String? _replyTo;
 
   @override
   void initState() {
@@ -545,7 +553,16 @@ class _CommentsSheetState extends State<_CommentsSheet> {
   @override
   void dispose() {
     _text.dispose();
+    _focus.dispose();
     super.dispose();
+  }
+
+  void _reply(String parentId, String username) {
+    setState(() {
+      _parentId = parentId;
+      _replyTo = username;
+    });
+    _focus.requestFocus();
   }
 
   Future<void> _send() async {
@@ -563,14 +580,55 @@ class _CommentsSheetState extends State<_CommentsSheet> {
         'uid': uid,
         'username': user.data()?['username'],
         'text': text,
+        'parentId': _parentId,
+        'replyTo': _replyTo,
         'createdAt': FieldValue.serverTimestamp(),
       });
       _text.clear();
+      _parentId = null;
+      _replyTo = null;
     } catch (e) {
       _say(messenger, 'Could not comment: $e');
     }
 
     if (mounted) setState(() => _sending = false);
+  }
+
+  Widget _list(List<QueryDocumentSnapshot<Map<String, dynamic>>> docs) {
+    final ids = {for (final doc in docs) doc.id};
+    final replies =
+        <String, List<QueryDocumentSnapshot<Map<String, dynamic>>>>{};
+    final main = <QueryDocumentSnapshot<Map<String, dynamic>>>[];
+
+    for (final doc in docs) {
+      final parent = doc.data()['parentId'] as String?;
+      if (parent != null && ids.contains(parent)) {
+        replies.putIfAbsent(parent, () => []).add(doc);
+      } else {
+        main.add(doc);
+      }
+    }
+
+    // Each comment, then its replies under it
+    final rows = <Widget>[];
+    for (final comment in main) {
+      for (final doc in [comment, ...?replies[comment.id]]) {
+        rows.add(
+          _CommentTile(
+            key: ValueKey(doc.id),
+            comment: doc,
+            postOwner: widget.post.uid,
+            isReply: doc.id != comment.id,
+            onReply: (username) => _reply(comment.id, username),
+          ),
+        );
+      }
+    }
+
+    return ListView(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      children: rows,
+    );
   }
 
   @override
@@ -582,16 +640,26 @@ class _CommentsSheetState extends State<_CommentsSheet> {
         bottom: MediaQuery.of(context).viewInsets.bottom,
       ),
       child: FractionallySizedBox(
-        heightFactor: 0.75,
+        heightFactor: 0.82,
         child: Column(
           children: [
-            const Padding(
-              padding: EdgeInsets.all(14),
-              child: Text(
-                'Comments',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            Container(
+              width: 40,
+              height: 4,
+              margin: const EdgeInsets.only(top: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFD8D8D8),
+                borderRadius: BorderRadius.circular(2),
               ),
             ),
+            const Padding(
+              padding: EdgeInsets.all(12),
+              child: Text(
+                'Comments',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+              ),
+            ),
+            const Divider(height: 1, color: Color(0xFFEEEEEE)),
             Expanded(
               child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
                 stream: _stream,
@@ -609,53 +677,71 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                     );
                   }
                   if (docs.isEmpty) {
-                    return const Center(child: Text('No comments yet'));
+                    return const Center(
+                      child: Text(
+                        'No comments yet\nStart the conversation',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.black45, height: 1.6),
+                      ),
+                    );
                   }
 
-                  return ListView.builder(
-                    itemCount: docs.length,
-                    itemBuilder: (context, index) {
-                      final comment = docs[index].data();
-                      final canDelete =
-                          comment['uid'] == uid || widget.post.uid == uid;
-
-                      return ListTile(
-                        dense: true,
-                        title: Text(
-                          '@${comment['username'] ?? ''}',
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        subtitle: Text(comment['text'] as String? ?? ''),
-                        trailing: canDelete
-                            ? IconButton(
-                                icon: const Icon(
-                                  Icons.delete_outline,
-                                  size: 18,
-                                ),
-                                onPressed: () =>
-                                    docs[index].reference.delete(),
-                              )
-                            : null,
-                      );
-                    },
-                  );
+                  return _list(docs);
                 },
               ),
             ),
+            if (_replyTo != null)
+              Container(
+                color: const Color(0xFFF7F7F7),
+                padding: const EdgeInsets.only(left: 18),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Replying to @$_replyTo',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Colors.black54,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close, size: 18),
+                      onPressed: () => setState(() {
+                        _parentId = null;
+                        _replyTo = null;
+                      }),
+                    ),
+                  ],
+                ),
+              ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(14, 6, 8, 10),
+              padding: const EdgeInsets.fromLTRB(12, 8, 8, 10),
               child: Row(
                 children: [
+                  if (uid != null) LivePhoto(uid: uid, radius: 18),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: TextField(
                       controller: _text,
+                      focusNode: _focus,
                       minLines: 1,
                       maxLines: 3,
                       inputFormatters: [
                         LengthLimitingTextInputFormatter(300),
                       ],
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         hintText: 'Add a comment...',
+                        filled: true,
+                        fillColor: const Color(0xFFF5F5F5),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 11,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(24),
+                          borderSide: BorderSide.none,
+                        ),
                       ),
                     ),
                   ),
@@ -668,6 +754,208 @@ class _CommentsSheetState extends State<_CommentsSheet> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+// One comment with picture, like and reply
+class _CommentTile extends StatefulWidget {
+  final QueryDocumentSnapshot<Map<String, dynamic>> comment;
+  final String postOwner;
+  final bool isReply;
+  final void Function(String username) onReply;
+
+  const _CommentTile({
+    super.key,
+    required this.comment,
+    required this.postOwner,
+    required this.isReply,
+    required this.onReply,
+  });
+
+  @override
+  State<_CommentTile> createState() => _CommentTileState();
+}
+
+class _CommentTileState extends State<_CommentTile> {
+  late final Stream<QuerySnapshot<Map<String, dynamic>>> _likes =
+      widget.comment.reference.collection('likes').snapshots();
+
+  String _ago(Timestamp? time) {
+    if (time == null) return 'now';
+    final gap = DateTime.now().difference(time.toDate());
+    if (gap.inMinutes < 1) return 'now';
+    if (gap.inHours < 1) return '${gap.inMinutes}m';
+    if (gap.inDays < 1) return '${gap.inHours}h';
+    if (gap.inDays < 7) return '${gap.inDays}d';
+    return '${gap.inDays ~/ 7}w';
+  }
+
+  Future<void> _toggleLike(bool liked) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    final like = widget.comment.reference.collection('likes').doc(uid);
+
+    try {
+      if (liked) {
+        await like.delete();
+      } else {
+        await like.set({'createdAt': FieldValue.serverTimestamp()});
+      }
+    } catch (e) {
+      _say(messenger, 'Could not like: $e');
+    }
+  }
+
+  Future<void> _delete() async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Delete this comment?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Delete', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+    if (yes == true) await widget.comment.reference.delete();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = widget.comment.data();
+    final author = data['uid'] as String? ?? '';
+    final username = data['username'] as String? ?? '';
+    final replyTo = data['replyTo'] as String?;
+    final me = FirebaseAuth.instance.currentUser?.uid;
+    final canDelete = author == me || widget.postOwner == me;
+
+    void openProfile() {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => UserProfileScreen(uid: author)),
+      );
+    }
+
+    const small = TextStyle(
+      fontSize: 11,
+      color: Colors.black45,
+      fontWeight: FontWeight.w600,
+    );
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(widget.isReply ? 56 : 12, 6, 6, 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          GestureDetector(
+            onTap: openProfile,
+            child: LivePhoto(uid: author, radius: widget.isReply ? 14 : 18),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 13,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF4F4F4),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      GestureDetector(
+                        onTap: openProfile,
+                        child: Text(
+                          '@$username',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text.rich(
+                        TextSpan(
+                          children: [
+                            if (widget.isReply && replyTo != null)
+                              TextSpan(
+                                text: '@$replyTo ',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            TextSpan(text: data['text'] as String? ?? ''),
+                          ],
+                        ),
+                        style: const TextStyle(fontSize: 13.5, height: 1.35),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(left: 12, top: 4),
+                  child: Row(
+                    children: [
+                      Text(
+                        _ago(data['createdAt'] as Timestamp?),
+                        style: small,
+                      ),
+                      const SizedBox(width: 18),
+                      GestureDetector(
+                        onTap: () => widget.onReply(username),
+                        child: const Text('Reply', style: small),
+                      ),
+                      if (canDelete) ...[
+                        const SizedBox(width: 18),
+                        GestureDetector(
+                          onTap: _delete,
+                          child: const Text('Delete', style: small),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: _likes,
+            builder: (context, snapshot) {
+              final likes = snapshot.data?.docs ?? [];
+              final liked = likes.any((doc) => doc.id == me);
+
+              return Column(
+                children: [
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => _toggleLike(liked),
+                    icon: Icon(
+                      liked ? Icons.favorite : Icons.favorite_border,
+                      size: 18,
+                      color: liked ? Colors.red : Colors.black45,
+                    ),
+                  ),
+                  if (likes.isNotEmpty) Text('${likes.length}', style: small),
+                ],
+              );
+            },
+          ),
+        ],
       ),
     );
   }
