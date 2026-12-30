@@ -382,6 +382,7 @@ class _ShareSheetState extends State<_ShareSheet> {
   void initState() {
     super.initState();
     _people.addListener(_refresh);
+    _people.of(widget.post.uid);
     _load();
   }
 
@@ -434,6 +435,7 @@ class _ShareSheetState extends State<_ShareSheet> {
 
   Future<void> _send(_Target target) async {
     final post = widget.post;
+    final author = _people.of(post.uid)?.fullName ?? post.username;
     setState(() {
       _sending.add(target.chatId);
       _error = null;
@@ -445,8 +447,8 @@ class _ShareSheetState extends State<_ShareSheet> {
         members: target.members,
         isGroup: target.isGroup,
         text: post.caption.isEmpty
-            ? 'Post by @${post.username}'
-            : 'Post by @${post.username}\n${post.caption}',
+            ? 'Post by $author'
+            : 'Post by $author\n${post.caption}',
         imageUrl: post.imageUrl,
         postId: post.id,
       );
@@ -539,6 +541,42 @@ class _ShareSheetState extends State<_ShareSheet> {
           ),
         ],
       ),
+    );
+  }
+}
+
+// The person's normal name, always up to date
+class LiveName extends StatefulWidget {
+  final String uid;
+  final String fallback;
+  final Widget Function(String name) builder;
+
+  const LiveName({
+    super.key,
+    required this.uid,
+    required this.fallback,
+    required this.builder,
+  });
+
+  @override
+  State<LiveName> createState() => _LiveNameState();
+}
+
+class _LiveNameState extends State<LiveName> {
+  late final Stream<DocumentSnapshot<Map<String, dynamic>>> _stream =
+      FirebaseFirestore.instance
+          .collection('users')
+          .doc(widget.uid)
+          .snapshots();
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: _stream,
+      builder: (context, snapshot) {
+        final name = snapshot.data?.data()?['fullName'] as String?;
+        return widget.builder(name ?? widget.fallback);
+      },
     );
   }
 }
@@ -1129,11 +1167,15 @@ class _CommentTileState extends State<_CommentTile> {
                     children: [
                       GestureDetector(
                         onTap: openProfile,
-                        child: Text(
-                          '@$username',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
+                        child: LiveName(
+                          uid: author,
+                          fallback: username,
+                          builder: (name) => Text(
+                            name,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
                       ),
@@ -1166,7 +1208,16 @@ class _CommentTileState extends State<_CommentTile> {
                       ),
                       const SizedBox(width: 18),
                       GestureDetector(
-                        onTap: () => widget.onReply(username),
+                        onTap: () async {
+                          final user = await FirebaseFirestore.instance
+                              .collection('users')
+                              .doc(author)
+                              .get();
+                          if (!mounted) return;
+                          widget.onReply(
+                            user.data()?['fullName'] as String? ?? username,
+                          );
+                        },
                         child: const Text('Reply', style: small),
                       ),
                       if (canDelete) ...[
