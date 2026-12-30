@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -53,6 +54,7 @@ class ChatService {
     bool bigEmoji = false,
     String? replyText,
     String? postId,
+    bool system = false,
   }) async {
     final batch = FirebaseFirestore.instance.batch();
     final chat = chats.doc(chatId);
@@ -65,6 +67,7 @@ class ChatService {
       'bigEmoji': bigEmoji,
       'replyText': replyText,
       if (postId != null) 'postId': postId,
+      if (system) 'system': true,
       'createdAt': FieldValue.serverTimestamp(),
     });
 
@@ -134,50 +137,6 @@ class ChatService {
       ),
     );
     return result == true;
-  }
-}
-
-// ---------------- MORE EMOJIS ----------------
-
-const _allEmojis =
-    '😀 😃 😄 😁 😆 😅 🤣 😂 🙂 🙃 😉 😊 😇 🥰 😍 🤩 😘 😗 😚 😋 😛 😜 🤪 😝 '
-    '🤑 🤗 🤭 🤫 🤔 🤐 🤨 😐 😑 😶 😏 😒 🙄 😬 😌 😔 😪 🤤 😴 😷 🤒 🤕 🤢 🤮 '
-    '🥵 🥶 🥴 😵 🤯 🤠 🥳 😎 🤓 🧐 😕 😟 🙁 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 😢 '
-    '😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 💀 💩 🤡 👻 👽 🤖 🙈 🙉 🙊 '
-    '👍 👎 👊 ✊ 🤛 🤜 👏 🙌 👐 🤲 🤝 🙏 ✌️ 🤞 🤟 🤘 👌 👈 👉 👆 👇 ☝️ ✋ 🤚 '
-    '👋 🤙 💪 👀 🧠 👑 💎 '
-    '❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 💕 💞 💓 💗 💖 💘 💝 💯 💢 💥 💫 💦 💨 💬 💤 '
-    '🔥 ⭐ 🌟 ✨ ⚡ 🌈 ☀️ 🌙 ❄️ 🎉 🎊 🎁 🎂 🎈 🏆 🥇 ⚽ 🏀 🎮 🎯 🎵 🎶 🎤 📸 '
-    '🚀 💰 💸 ✅ ❌ ❓ ❗ 🐐 🐶 🐱 🦁 🐸 🐵 🍕 🍔 🍟 🍗 🍚 🍿 🍩 🍫 ☕ 🥤';
-
-class _EmojiGrid extends StatelessWidget {
-  const _EmojiGrid();
-
-  @override
-  Widget build(BuildContext context) {
-    final emojis = _allEmojis.split(' ');
-
-    return SafeArea(
-      child: SizedBox(
-        height: 340,
-        child: GridView.builder(
-          padding: const EdgeInsets.all(12),
-          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 52,
-          ),
-          itemCount: emojis.length,
-          itemBuilder: (context, index) => InkWell(
-            onTap: () => Navigator.pop(context, emojis[index]),
-            child: Center(
-              child: Text(
-                emojis[index],
-                style: const TextStyle(fontSize: 28),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }
 
@@ -501,7 +460,27 @@ class _RealChatScreenState extends State<RealChatScreen> {
     final emoji = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: Colors.white,
-      builder: (_) => const _EmojiGrid(),
+      isScrollControlled: true,
+      builder: (sheet) => Padding(
+        // Stay above the keyboard while searching
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(sheet).viewInsets.bottom,
+        ),
+        child: SafeArea(
+          child: EmojiPicker(
+            onEmojiSelected: (_, emoji) => Navigator.pop(sheet, emoji.emoji),
+            config: const Config(
+              height: 360,
+              checkPlatformCompatibility: true,
+              bottomActionBarConfig: BottomActionBarConfig(
+                showBackspaceButton: false,
+                backgroundColor: Colors.black,
+                buttonColor: Colors.black,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
     if (emoji != null && mounted) await _react(message, emoji);
   }
@@ -871,6 +850,21 @@ class _RealChatScreenState extends State<RealChatScreen> {
 
   Widget _bubble(MessageDoc message, bool seen) {
     final data = message.data();
+
+    // Notes like "Ada left the group" sit in the middle
+    if (data['system'] == true) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Center(
+          child: Text(
+            data['text'] as String? ?? '',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 12, color: Colors.black45),
+          ),
+        ),
+      );
+    }
+
     final sender = data['senderId'] as String? ?? '';
     final mine = sender == ChatService.me;
     final gone = data['deleted'] == true;
@@ -1283,8 +1277,12 @@ class _RealChatScreenState extends State<RealChatScreen> {
         if (_searching)
           IconButton(
             icon: const Icon(Icons.close),
+            // First tap clears the words, the next one closes search
             onPressed: () {
-              _search.clear();
+              if (_search.text.isNotEmpty) {
+                setState(_search.clear);
+                return;
+              }
               setState(() => _searching = false);
               _listenMessages(60);
             },
