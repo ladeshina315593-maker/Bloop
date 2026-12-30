@@ -106,6 +106,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   final _repo = ProfileRepository();
   final _picker = ImagePicker();
   final _name = TextEditingController();
+  final _username = TextEditingController();
+  DateTime? _usernameLockedUntil;
   final _bio = TextEditingController();
 
   ProfileModel? _profile;
@@ -124,6 +126,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   @override
   void dispose() {
     _name.dispose();
+    _username.dispose();
     _bio.dispose();
     super.dispose();
   }
@@ -132,10 +135,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     try {
       final uid = FirebaseAuth.instance.currentUser!.uid;
       final profile = await _repo.getProfile(uid);
+      final lockedUntil = await _repo.nextUsernameChange(uid);
       if (!mounted) return;
       setState(() {
         _profile = profile;
         _name.text = profile?.fullName ?? '';
+        _username.text = profile?.username ?? '';
+        _usernameLockedUntil = lockedUntil;
         _bio.text = profile?.bio ?? '';
         if (_frames.containsKey(profile?.frameId)) _frameId = profile!.frameId;
         _loading = false;
@@ -190,8 +196,45 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       return;
     }
 
+    final username =
+        _username.text.trim().toLowerCase().replaceFirst('@', '');
+    final changing = username != old.username;
+
+    if (changing) {
+      if (!RegExp(r'^[a-z0-9_]{3,20}$').hasMatch(username)) {
+        _show('Username: 3 to 20 letters, numbers or _');
+        return;
+      }
+      final yes = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text('Change username to @$username?'),
+          content: const Text('You cannot change it again for 7 days.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('Change'),
+            ),
+          ],
+        ),
+      );
+      if (yes != true || !mounted) return;
+    }
+
     setState(() => _saving = true);
     try {
+      // Check before uploading pictures, to save data
+      if (changing && !await _repo.isUsernameAvailable(username)) {
+        if (!mounted) return;
+        setState(() => _saving = false);
+        _show('That username is already taken.');
+        return;
+      }
+
       var pictureUrl = old.profilePictureUrl;
       var backgroundUrl = old.backgroundUrl;
       if (_picture != null) {
@@ -205,7 +248,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         ProfileModel(
           uid: old.uid,
           fullName: _name.text,
-          username: old.username,
+          username: username,
           country: old.country,
           countryFlag: old.countryFlag,
           countryPhoneCode: old.countryPhoneCode,
@@ -290,6 +333,23 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 TextField(
                   controller: _name,
                   decoration: const InputDecoration(labelText: 'Full name'),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _username,
+                  enabled: _usernameLockedUntil == null,
+                  maxLength: 20,
+                  autocorrect: false,
+                  decoration: InputDecoration(
+                    labelText: 'Username',
+                    prefixText: '@',
+                    helperText: _usernameLockedUntil == null
+                        ? 'You can change it once a week'
+                        : 'You can change it again on '
+                            '${_usernameLockedUntil!.day}/'
+                            '${_usernameLockedUntil!.month}/'
+                            '${_usernameLockedUntil!.year}',
+                  ),
                 ),
                 const SizedBox(height: 16),
                 TextField(
