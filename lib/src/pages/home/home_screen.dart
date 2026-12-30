@@ -1,4 +1,7 @@
 
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../posts/posts.dart';
@@ -12,7 +15,93 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final Stream<List<Post>> _posts = PostRepository().latest();
+  static const _filters = ['New', 'Trending', ...postCategories];
+
+  StreamSubscription<List<Post>>? _sub;
+  List<Post>? _all;
+  bool _failed = false;
+  String _filter = 'New';
+
+  // Likes + comments of each post, for Trending
+  final Map<String, int> _scores = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _sub = PostRepository().latest().listen(
+      (posts) {
+        if (!mounted) return;
+        setState(() => _all = posts);
+        if (_filter == 'Trending') _rank();
+      },
+      onError: (_) {
+        if (mounted) setState(() => _failed = true);
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _rank() async {
+    final missing = (_all ?? <Post>[])
+        .take(30)
+        .where((post) => !_scores.containsKey(post.id))
+        .toList();
+
+    await Future.wait(missing.map((post) async {
+      final doc =
+          FirebaseFirestore.instance.collection('posts').doc(post.id);
+      try {
+        final likes = await doc.collection('likes').count().get();
+        final comments = await doc.collection('comments').count().get();
+        _scores[post.id] = (likes.count ?? 0) + (comments.count ?? 0);
+      } catch (_) {
+        _scores[post.id] = 0;
+      }
+    }));
+
+    if (mounted) setState(() {});
+  }
+
+  // The posts for the chosen filter. null means still loading.
+  List<Post>? get _shown {
+    final all = _all;
+    if (all == null) return null;
+    if (_filter == 'New') return all;
+
+    if (_filter == 'Trending') {
+      final top = all.take(30).toList();
+      if (top.any((post) => !_scores.containsKey(post.id))) return null;
+      top.sort((a, b) {
+        final byScore = _scores[b.id]!.compareTo(_scores[a.id]!);
+        return byScore != 0 ? byScore : b.createdAt.compareTo(a.createdAt);
+      });
+      return top;
+    }
+
+    return all.where((post) => post.category == _filter).toList();
+  }
+
+  void _choose(String filter) {
+    setState(() => _filter = filter);
+    if (filter == 'Trending') {
+      _scores.clear();
+      _rank();
+    }
+  }
+
+  void _search() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => _SearchScreen(posts: _all ?? const []),
+      ),
+    );
+  }
 
   void _newPost() {
     Navigator.push(
@@ -23,6 +112,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final posts = _shown;
+
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
@@ -45,7 +136,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               actions: [
                 IconButton(
-                  onPressed: () {},
+                  onPressed: _search,
                   icon: const Icon(
                     Icons.search_rounded,
                     color: Colors.black,
@@ -133,11 +224,30 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     const SizedBox(height: 22),
 
-                    const Text(
-                      'Discover',
-                      style: TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.bold,
+                    SizedBox(
+                      height: 40,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: [
+                          for (final name in _filters)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ChoiceChip(
+                                label: Text(name),
+                                selected: _filter == name,
+                                showCheckmark: false,
+                                selectedColor: Colors.black,
+                                backgroundColor: const Color(0xFFF2F2F2),
+                                labelStyle: TextStyle(
+                                  color: _filter == name
+                                      ? Colors.white
+                                      : Colors.black,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                onSelected: (_) => _choose(name),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   ],
@@ -146,42 +256,36 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
 
             // POSTS FEED
-            StreamBuilder<List<Post>>(
-              stream: _posts,
-              builder: (context, snapshot) {
-                final posts = snapshot.data;
-
-                if (posts == null || posts.isEmpty) {
-                  return SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.all(40),
-                      child: Center(
-                        child: snapshot.hasError
-                            ? const Text('Could not load posts')
-                            : posts == null
-                                ? const CircularProgressIndicator(
-                                    color: Colors.black,
-                                  )
-                                : const Text(
-                                    'No posts yet. Be the first!',
-                                    style: TextStyle(color: Colors.black45),
-                                  ),
-                      ),
-                    ),
-                  );
-                }
-
-                return SliverList(
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) => WayvPostCard(
-                      key: ValueKey(posts[index].id),
-                      post: posts[index],
-                    ),
-                    childCount: posts.length,
+            if (posts == null || posts.isEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.all(40),
+                  child: Center(
+                    child: _failed
+                        ? const Text('Could not load posts')
+                        : posts == null
+                            ? const CircularProgressIndicator(
+                                color: Colors.black,
+                              )
+                            : Text(
+                                _filter == 'New' || _filter == 'Trending'
+                                    ? 'No posts yet. Be the first!'
+                                    : 'No $_filter posts yet. Be the first!',
+                                style: const TextStyle(color: Colors.black45),
+                              ),
                   ),
-                );
-              },
-            ),
+                ),
+              )
+            else
+              SliverList(
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) => WayvPostCard(
+                    key: ValueKey(posts[index].id),
+                    post: posts[index],
+                  ),
+                  childCount: posts.length,
+                ),
+              ),
 
             const SliverToBoxAdapter(
               child: SizedBox(height: 110),
@@ -209,6 +313,30 @@ class WayvPostCard extends StatelessWidget {
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => UserProfileScreen(uid: post.uid)),
+    );
+  }
+
+  void _preview(BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (page) => Scaffold(
+          backgroundColor: Colors.black,
+          appBar: AppBar(
+            backgroundColor: Colors.black,
+            foregroundColor: Colors.white,
+            actions: [
+              IconButton(
+                onPressed: () => savePostToGallery(page, post),
+                icon: const Icon(Icons.download_outlined),
+              ),
+            ],
+          ),
+          body: Center(
+            child: InteractiveViewer(child: Image.network(post.imageUrl)),
+          ),
+        ),
+      ),
     );
   }
 
@@ -248,7 +376,7 @@ class WayvPostCard extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        _date,
+                        '$_date · ${post.category}',
                         style: const TextStyle(
                           fontSize: 11,
                           color: Colors.black54,
@@ -264,7 +392,9 @@ class WayvPostCard extends StatelessWidget {
           ),
 
           // POST IMAGE
-          Container(
+          GestureDetector(
+            onTap: () => _preview(context),
+            child: Container(
             width: double.infinity,
             height: 310,
             margin: const EdgeInsets.symmetric(
@@ -285,6 +415,7 @@ class WayvPostCard extends StatelessWidget {
               ),
             ),
           ),
+          ),
 
           // LIKE, COMMENT, SHARE, SAVE
           PostActions(post: post),
@@ -304,6 +435,145 @@ class WayvPostCard extends StatelessWidget {
                     TextSpan(text: post.caption),
                   ],
                 ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------- SEARCH ----------------
+
+class _SearchScreen extends StatefulWidget {
+  final List<Post> posts;
+
+  const _SearchScreen({required this.posts});
+
+  @override
+  State<_SearchScreen> createState() => _SearchScreenState();
+}
+
+class _SearchScreenState extends State<_SearchScreen> {
+  Timer? _wait;
+  String _query = '';
+  List<QueryDocumentSnapshot<Map<String, dynamic>>> _people = [];
+
+  @override
+  void dispose() {
+    _wait?.cancel();
+    super.dispose();
+  }
+
+  void _changed(String value) {
+    final query = value.trim().toLowerCase().replaceFirst('@', '');
+    setState(() {
+      _query = query;
+      _people = [];
+    });
+    _wait?.cancel();
+    if (query.isEmpty) return;
+    // Wait for typing to stop, to save data
+    _wait = Timer(const Duration(milliseconds: 500), () => _find(query));
+  }
+
+  Future<void> _find(String query) async {
+    try {
+      final result = await FirebaseFirestore.instance
+          .collection('users')
+          .where('username', isGreaterThanOrEqualTo: query)
+          .where('username', isLessThan: '$query\uf8ff')
+          .limit(15)
+          .get();
+      if (mounted && query == _query) setState(() => _people = result.docs);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not search: $e')),
+      );
+    }
+  }
+
+  void _open(Widget page) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => page));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final posts = _query.isEmpty
+        ? <Post>[]
+        : widget.posts
+            .where((post) =>
+                post.caption.toLowerCase().contains(_query) ||
+                post.username.toLowerCase().contains(_query) ||
+                post.category.toLowerCase() == _query)
+            .toList();
+
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black,
+        elevation: 0,
+        title: TextField(
+          autofocus: true,
+          onChanged: _changed,
+          decoration: const InputDecoration(
+            hintText: 'Search people and posts',
+            border: InputBorder.none,
+          ),
+        ),
+      ),
+      body: ListView(
+        children: [
+          if (_query.isNotEmpty && _people.isEmpty && posts.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(30),
+              child: Center(child: Text('Nothing found yet')),
+            ),
+          for (final doc in _people)
+            ListTile(
+              leading: LivePhoto(
+                uid: doc.id,
+                oldUrl: doc.data()['profilePictureUrl'] as String?,
+              ),
+              title: Text(doc.data()['fullName'] as String? ?? ''),
+              subtitle: Text('@${doc.data()['username']}'),
+              onTap: () => _open(UserProfileScreen(uid: doc.id)),
+            ),
+          if (posts.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.all(2),
+              child: GridView.count(
+                crossAxisCount: 3,
+                mainAxisSpacing: 2,
+                crossAxisSpacing: 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                children: [
+                  for (final post in posts)
+                    GestureDetector(
+                      onTap: () => _open(
+                        Scaffold(
+                          backgroundColor: Colors.white,
+                          appBar: AppBar(
+                            backgroundColor: Colors.white,
+                            foregroundColor: Colors.black,
+                            title: const Text('Post'),
+                          ),
+                          body: SingleChildScrollView(
+                            child: WayvPostCard(post: post),
+                          ),
+                        ),
+                      ),
+                      child: Image.network(
+                        post.imageUrl,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) =>
+                            const Icon(Icons.broken_image_outlined),
+                      ),
+                    ),
+                ],
               ),
             ),
         ],
