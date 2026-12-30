@@ -9,6 +9,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
     show Supabase, FileOptions;
 
+import '../home/home_screen.dart' show WayvPostCard;
+import '../posts/posts.dart' show Post;
 import '../profile/user_profile_screen.dart';
 import 'chat_extras.dart';
 
@@ -50,6 +52,7 @@ class ChatService {
     bool sticker = false,
     bool bigEmoji = false,
     String? replyText,
+    String? postId,
   }) async {
     final batch = FirebaseFirestore.instance.batch();
     final chat = chats.doc(chatId);
@@ -61,6 +64,7 @@ class ChatService {
       'sticker': sticker,
       'bigEmoji': bigEmoji,
       'replyText': replyText,
+      if (postId != null) 'postId': postId,
       'createdAt': FieldValue.serverTimestamp(),
     });
 
@@ -555,6 +559,39 @@ class _RealChatScreenState extends State<RealChatScreen> {
     );
   }
 
+  // Tap a shared post to open it
+  Future<void> _openPost(String postId) async {
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('posts')
+          .doc(postId)
+          .get();
+      if (!mounted) return;
+      if (!doc.exists) {
+        _say('This post was deleted');
+        return;
+      }
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => Scaffold(
+            backgroundColor: Colors.white,
+            appBar: AppBar(
+              backgroundColor: Colors.white,
+              foregroundColor: Colors.black,
+              title: const Text('Post'),
+            ),
+            body: SingleChildScrollView(
+              child: WayvPostCard(post: Post.fromDoc(doc)),
+            ),
+          ),
+        ),
+      );
+    } catch (e) {
+      _say('Could not open post: $e');
+    }
+  }
+
   Future<void> _saveSticker(String url) async {
     try {
       await addFavorite(url);
@@ -621,6 +658,8 @@ class _RealChatScreenState extends State<RealChatScreen> {
       // Stickers stay, because they can be sent again
       if (url.isNotEmpty && data['sticker'] != true) {
         final name = Uri.parse(url).pathSegments.last;
+        // A shared post keeps its picture
+        if (!name.startsWith('chat_')) return;
         await Supabase.instance.client.storage
             .from('avatars')
             .remove(['${ChatService.me}/$name']);
@@ -838,6 +877,7 @@ class _RealChatScreenState extends State<RealChatScreen> {
     final text = data['text'] as String? ?? '';
     final url = data['imageUrl'] as String? ?? '';
     final reply = data['replyText'] as String?;
+    final postId = data['postId'] as String?;
     final sticker = data['sticker'] == true && !gone;
     final bigEmoji = data['bigEmoji'] == true && !gone;
     final bare = sticker || bigEmoji;
@@ -917,7 +957,8 @@ class _RealChatScreenState extends State<RealChatScreen> {
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: GestureDetector(
-                onTap: () => _openImage(url),
+                onTap: () =>
+                    postId == null ? _openImage(url) : _openPost(postId),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
                   child: Image.network(
