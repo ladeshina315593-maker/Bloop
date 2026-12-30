@@ -9,6 +9,8 @@ import 'package:gal/gal.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../chats/chat_extras.dart' show People, chatAvatar;
+import '../chats/real_chat.dart' show ChatService;
 import '../profile/user_profile_screen.dart'
     show LivePhoto, UserProfileScreen;
 import 'package:supabase_flutter/supabase_flutter.dart'
@@ -47,8 +49,8 @@ class Post {
     required this.createdAt,
   });
 
-  factory Post.fromDoc(QueryDocumentSnapshot<Map<String, dynamic>> doc) {
-    final map = doc.data();
+  factory Post.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
+    final map = doc.data() ?? {};
     return Post(
       id: doc.id,
       uid: map['uid'] as String? ?? '',
@@ -315,7 +317,22 @@ Future<void> savePostToGallery(BuildContext context, Post post) async {
   }
 }
 
+// Share to friends inside WAYV
 Future<void> sharePost(BuildContext context, Post post) async {
+  await showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.white,
+    builder: (_) => _ShareSheet(
+      post: post,
+      outside: () => _shareOutside(context, post),
+    ),
+  );
+}
+
+// WhatsApp and other apps
+Future<void> _shareOutside(BuildContext context, Post post) async {
   final messenger = ScaffoldMessenger.of(context);
   try {
     final ext = post.imageUrl.split('.').last;
@@ -331,6 +348,198 @@ Future<void> sharePost(BuildContext context, Post post) async {
     );
   } catch (e) {
     _say(messenger, 'Could not share: $e');
+  }
+}
+
+// One friend or group I can send to
+class _Target {
+  final String chatId;
+  final List<String> members;
+  final bool isGroup;
+  final Map<String, dynamic> chat;
+
+  const _Target(this.chatId, this.members, this.isGroup, this.chat);
+}
+
+class _ShareSheet extends StatefulWidget {
+  final Post post;
+  final VoidCallback outside;
+
+  const _ShareSheet({required this.post, required this.outside});
+
+  @override
+  State<_ShareSheet> createState() => _ShareSheetState();
+}
+
+class _ShareSheetState extends State<_ShareSheet> {
+  final _people = People();
+  List<_Target>? _targets;
+  final Set<String> _sending = {};
+  final Set<String> _sent = {};
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _people.addListener(_refresh);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _people.dispose();
+    super.dispose();
+  }
+
+  void _refresh() {
+    if (mounted) setState(() {});
+  }
+
+  // My chats first, then people I follow
+  Future<void> _load() async {
+    try {
+      final me = ChatService.me;
+      final chats = (await ChatService.myChats().first).docs.toList();
+      DateTime time(Map<String, dynamic> data) =>
+          (data['updatedAt'] as Timestamp?)?.toDate() ?? DateTime(2000);
+      chats.sort((a, b) => time(b.data()).compareTo(time(a.data())));
+
+      final targets = <_Target>[
+        for (final doc in chats)
+          _Target(
+            doc.id,
+            List<String>.from(doc.data()['members'] as List? ?? const []),
+            doc.data()['isGroup'] == true,
+            doc.data(),
+          ),
+      ];
+
+      final following = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(me)
+          .collection('following')
+          .get();
+      final have = {for (final target in targets) target.chatId};
+      for (final doc in following.docs) {
+        final id = ChatService.directId(doc.id);
+        if (have.contains(id)) continue;
+        targets.add(_Target(id, [me, doc.id]..sort(), false, const {}));
+      }
+
+      if (mounted) setState(() => _targets = targets);
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Could not load friends: $e');
+    }
+  }
+
+  Future<void> _send(_Target target) async {
+    final post = widget.post;
+    setState(() {
+      _sending.add(target.chatId);
+      _error = null;
+    });
+
+    try {
+      await ChatService.send(
+        target.chatId,
+        members: target.members,
+        isGroup: target.isGroup,
+        text: post.caption.isEmpty
+            ? 'Post by @${post.username}'
+            : 'Post by @${post.username}\n${post.caption}',
+        imageUrl: post.imageUrl,
+        postId: post.id,
+      );
+      _sent.add(target.chatId);
+    } catch (e) {
+      _error = 'Not sent: $e';
+    }
+
+    if (mounted) setState(() => _sending.remove(target.chatId));
+  }
+
+  Widget _row(_Target target) {
+    String name;
+    String? picture;
+
+    if (target.isGroup) {
+      name = target.chat['name'] as String? ?? 'Group';
+      picture = target.chat['photoUrl'] as String?;
+    } else {
+      final other = target.members.firstWhere(
+        (uid) => uid != ChatService.me,
+        orElse: () => ChatService.me,
+      );
+      name = _people.of(other)?.fullName ?? '...';
+      picture = _people.of(other)?.profilePictureUrl;
+    }
+
+    final sent = _sent.contains(target.chatId);
+    final sending = _sending.contains(target.chatId);
+
+    return ListTile(
+      leading: chatAvatar(
+        picture,
+        icon: target.isGroup ? Icons.groups : Icons.person,
+      ),
+      title: Text(name, overflow: TextOverflow.ellipsis),
+      trailing: FilledButton(
+        onPressed: sent || sending ? null : () => _send(target),
+        style: FilledButton.styleFrom(backgroundColor: Colors.black),
+        child: Text(sent ? 'Sent' : sending ? '...' : 'Send'),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final targets = _targets;
+
+    return SizedBox(
+      height: MediaQuery.of(context).size.height * 0.65,
+      child: Column(
+        children: [
+          const Padding(
+            padding: EdgeInsets.all(14),
+            child: Text(
+              'Send to',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+            ),
+          ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(_error!, style: const TextStyle(color: Colors.red)),
+            ),
+          Expanded(
+            child: targets == null
+                ? Center(
+                    child: _error != null
+                        ? const SizedBox()
+                        : const CircularProgressIndicator(
+                            color: Colors.black,
+                          ),
+                  )
+                : targets.isEmpty
+                    ? const Center(
+                        child: Text('Follow or chat someone first'),
+                      )
+                    : ListView(
+                        children: [for (final t in targets) _row(t)],
+                      ),
+          ),
+          const Divider(height: 1),
+          ListTile(
+            leading: const Icon(Icons.ios_share),
+            title: const Text('Share outside WAYV'),
+            onTap: () {
+              Navigator.pop(context);
+              widget.outside();
+            },
+          ),
+        ],
+      ),
+    );
   }
 }
 
