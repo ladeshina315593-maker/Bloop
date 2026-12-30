@@ -16,6 +16,16 @@ import 'package:supabase_flutter/supabase_flutter.dart'
 
 // ---------------- DATA ----------------
 
+const postCategories = [
+  'Sports',
+  'Games',
+  'Music',
+  'Comedy',
+  'Fashion',
+  'Food',
+  'Other',
+];
+
 class Post {
   final String id;
   final String uid;
@@ -23,6 +33,7 @@ class Post {
   final String? userPhotoUrl;
   final String imageUrl;
   final String caption;
+  final String category;
   final DateTime createdAt;
 
   const Post({
@@ -32,6 +43,7 @@ class Post {
     required this.userPhotoUrl,
     required this.imageUrl,
     required this.caption,
+    required this.category,
     required this.createdAt,
   });
 
@@ -44,6 +56,7 @@ class Post {
       userPhotoUrl: map['userPhotoUrl'] as String?,
       imageUrl: map['imageUrl'] as String? ?? '',
       caption: map['caption'] as String? ?? '',
+      category: map['category'] as String? ?? 'Other',
       createdAt:
           (map['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
     );
@@ -54,11 +67,11 @@ class PostRepository {
   CollectionReference<Map<String, dynamic>> get _posts =>
       FirebaseFirestore.instance.collection('posts');
 
-  // Only the newest 20, to save data
+  // Only the newest 60, to save data
   Stream<List<Post>> latest() {
     return _posts
         .orderBy('createdAt', descending: true)
-        .limit(20)
+        .limit(60)
         .snapshots()
         .map((s) => s.docs.map(Post.fromDoc).toList());
   }
@@ -71,7 +84,7 @@ class PostRepository {
     });
   }
 
-  Future<void> create(File image, String caption) async {
+  Future<void> create(File image, String caption, String category) async {
     final uid = FirebaseAuth.instance.currentUser!.uid;
     final user =
         await FirebaseFirestore.instance.collection('users').doc(uid).get();
@@ -96,6 +109,7 @@ class PostRepository {
         'userPhotoUrl': profile['profilePictureUrl'],
         'imageUrl': bucket.getPublicUrl(path),
         'caption': caption.trim(),
+        'category': category,
         'createdAt': FieldValue.serverTimestamp(),
       });
     } catch (_) {
@@ -133,6 +147,7 @@ class CreatePostScreen extends StatefulWidget {
 class _CreatePostScreenState extends State<CreatePostScreen> {
   final _caption = TextEditingController();
   File? _image;
+  String _category = 'Other';
   bool _posting = false;
 
   @override
@@ -158,7 +173,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     setState(() => _posting = true);
 
     try {
-      await PostRepository().create(image, _caption.text);
+      await PostRepository().create(image, _caption.text, _category);
       if (mounted) Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
@@ -223,6 +238,31 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
               decoration: const InputDecoration(
                 hintText: 'Write a caption...',
               ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Where should it show?',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final name in postCategories)
+                  ChoiceChip(
+                    label: Text(name),
+                    selected: _category == name,
+                    showCheckmark: false,
+                    selectedColor: Colors.black,
+                    backgroundColor: const Color(0xFFF2F2F2),
+                    labelStyle: TextStyle(
+                      color: _category == name ? Colors.white : Colors.black,
+                    ),
+                    onSelected: _posting
+                        ? null
+                        : (_) => setState(() => _category = name),
+                  ),
+              ],
             ),
             const SizedBox(height: 16),
             ElevatedButton(
