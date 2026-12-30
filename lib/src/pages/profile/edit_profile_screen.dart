@@ -28,6 +28,8 @@ const Map<String, _Frame> _frames = {
   'pink_hearts': _Frame('pink_frame_round_hearts_20261122_115718', 1268, 801, 801, 1116),
   'purple_stars': _Frame('purple_frame_round_gold_stars_20261122_115928', 1129, 800, 800, 1012),
   'red_zebra': _Frame('red_frame_round_zebra_20261122_115803', 1211, 801, 800, 874),
+  // Moving frame
+  'blue_lightning': _Frame('frame_blue_lightning.webp', 1488, 800, 800, 1308),
 };
 
 /// A profile picture inside a WAYV frame.
@@ -79,7 +81,10 @@ class FramedAvatar extends StatelessWidget {
             height: 1600 * scale,
             child: IgnorePointer(
               child: Image.asset(
-                'assets/images/Meta_AI_${frame.file}.png',
+                frame.file.endsWith('.webp')
+                    ? 'assets/images/${frame.file}'
+                    : 'assets/images/Meta_AI_${frame.file}.png',
+                gaplessPlayback: true,
                 fit: BoxFit.fill,
               ),
             ),
