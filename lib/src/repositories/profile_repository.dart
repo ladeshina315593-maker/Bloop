@@ -35,6 +35,19 @@ class ProfileRepository {
     return !document.exists;
   }
 
+  // The day this person may change their username again.
+  // null means they can change it now.
+  Future<DateTime?> nextUsernameChange(String uid) async {
+    final snapshot = await _users.doc(uid).get();
+    return _nextChange(snapshot.data()?['usernameChangedAt']);
+  }
+
+  DateTime? _nextChange(Object? changedAt) {
+    if (changedAt is! Timestamp) return null;
+    final next = changedAt.toDate().add(const Duration(days: 7));
+    return next.isAfter(DateTime.now()) ? next : null;
+  }
+
   Future<void> saveProfile(ProfileModel profile) async {
     final username = _normalizeUsername(profile.username);
 
@@ -56,6 +69,15 @@ class ProfileRepository {
 
       if (userSnapshot.exists) {
         oldUsername = userSnapshot.data()?['username'] as String?;
+      }
+
+      final changedAt = userSnapshot.data()?['usernameChangedAt'];
+      final changing = oldUsername != null &&
+          oldUsername.isNotEmpty &&
+          _normalizeUsername(oldUsername) != username;
+
+      if (changing && _nextChange(changedAt) != null) {
+        throw StateError('You can only change your username once a week.');
       }
 
       DocumentSnapshot<Map<String, dynamic>>? oldUsernameSnapshot;
@@ -102,7 +124,13 @@ class ProfileRepository {
         createdAt: profile.createdAt,
       );
 
-      transaction.set(userRef, updatedProfile.toMap());
+      transaction.set(userRef, {
+        ...updatedProfile.toMap(),
+        if (changing)
+          'usernameChangedAt': FieldValue.serverTimestamp()
+        else if (changedAt != null)
+          'usernameChangedAt': changedAt,
+      });
 
       transaction.set(usernameRef, {
         'uid': profile.uid,
