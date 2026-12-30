@@ -133,6 +133,50 @@ class ChatService {
   }
 }
 
+// ---------------- MORE EMOJIS ----------------
+
+const _allEmojis =
+    '😀 😃 😄 😁 😆 😅 🤣 😂 🙂 🙃 😉 😊 😇 🥰 😍 🤩 😘 😗 😚 😋 😛 😜 🤪 😝 '
+    '🤑 🤗 🤭 🤫 🤔 🤐 🤨 😐 😑 😶 😏 😒 🙄 😬 😌 😔 😪 🤤 😴 😷 🤒 🤕 🤢 🤮 '
+    '🥵 🥶 🥴 😵 🤯 🤠 🥳 😎 🤓 🧐 😕 😟 🙁 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 😢 '
+    '😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 💀 💩 🤡 👻 👽 🤖 🙈 🙉 🙊 '
+    '👍 👎 👊 ✊ 🤛 🤜 👏 🙌 👐 🤲 🤝 🙏 ✌️ 🤞 🤟 🤘 👌 👈 👉 👆 👇 ☝️ ✋ 🤚 '
+    '👋 🤙 💪 👀 🧠 👑 💎 '
+    '❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 💔 💕 💞 💓 💗 💖 💘 💝 💯 💢 💥 💫 💦 💨 💬 💤 '
+    '🔥 ⭐ 🌟 ✨ ⚡ 🌈 ☀️ 🌙 ❄️ 🎉 🎊 🎁 🎂 🎈 🏆 🥇 ⚽ 🏀 🎮 🎯 🎵 🎶 🎤 📸 '
+    '🚀 💰 💸 ✅ ❌ ❓ ❗ 🐐 🐶 🐱 🦁 🐸 🐵 🍕 🍔 🍟 🍗 🍚 🍿 🍩 🍫 ☕ 🥤';
+
+class _EmojiGrid extends StatelessWidget {
+  const _EmojiGrid();
+
+  @override
+  Widget build(BuildContext context) {
+    final emojis = _allEmojis.split(' ');
+
+    return SafeArea(
+      child: SizedBox(
+        height: 340,
+        child: GridView.builder(
+          padding: const EdgeInsets.all(12),
+          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 52,
+          ),
+          itemCount: emojis.length,
+          itemBuilder: (context, index) => InkWell(
+            onTap: () => Navigator.pop(context, emojis[index]),
+            child: Center(
+              child: Text(
+                emojis[index],
+                style: const TextStyle(fontSize: 28),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 // ---------------- CONVERSATION ----------------
 
 class RealChatScreen extends StatefulWidget {
@@ -449,6 +493,102 @@ class _RealChatScreenState extends State<RealChatScreen> {
     }
   }
 
+  Future<void> _pickEmoji(MessageDoc message) async {
+    final emoji = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.white,
+      builder: (_) => const _EmojiGrid(),
+    );
+    if (emoji != null && mounted) await _react(message, emoji);
+  }
+
+  Future<void> _removeReaction(MessageDoc message) async {
+    try {
+      await message.reference.update({
+        'reactions.${ChatService.me}': FieldValue.delete(),
+      });
+    } catch (e) {
+      _say('Could not remove reaction: $e');
+    }
+  }
+
+  // Who reacted. Tap your own to remove it.
+  void _showReactions(MessageDoc message) {
+    final reactions =
+        message.data()['reactions'] as Map<String, dynamic>? ?? {};
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 360),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              for (final entry in reactions.entries)
+                ListTile(
+                  leading: chatAvatar(
+                    _people.of(entry.key)?.profilePictureUrl,
+                    radius: 18,
+                  ),
+                  title: Text(_name(entry.key)),
+                  subtitle: entry.key == ChatService.me
+                      ? const Text('Tap to remove')
+                      : null,
+                  trailing: Text(
+                    '${entry.value}',
+                    style: const TextStyle(fontSize: 24),
+                  ),
+                  onTap: entry.key == ChatService.me
+                      ? () {
+                          Navigator.pop(sheet);
+                          _removeReaction(message);
+                        }
+                      : null,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _saveSticker(String url) async {
+    try {
+      await addFavorite(url);
+      _say('Added to favorites');
+    } catch (e) {
+      _say('Could not save sticker: $e');
+    }
+  }
+
+  // Tap a sticker to see it big and keep it
+  void _viewSticker(String url) {
+    showDialog<void>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        backgroundColor: Colors.white,
+        content: Image.network(url, width: 220, height: 220),
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [
+          TextButton.icon(
+            onPressed: () {
+              Navigator.pop(dialog);
+              _saveSticker(url);
+            },
+            icon: const Icon(Icons.star, color: Colors.black),
+            label: const Text(
+              'Add to favorites',
+              style: TextStyle(color: Colors.black),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _deleteForMe(MessageDoc message) async {
     try {
       await message.reference.update({
@@ -497,6 +637,8 @@ class _RealChatScreenState extends State<RealChatScreen> {
     final text = data['text'] as String? ?? '';
     final url = data['imageUrl'] as String? ?? '';
     final sticker = data['sticker'] == true;
+    final myReaction =
+        (data['reactions'] as Map<String, dynamic>?)?[ChatService.me];
 
     showModalBottomSheet<void>(
       context: context,
@@ -537,14 +679,38 @@ class _RealChatScreenState extends State<RealChatScreen> {
                               Navigator.pop(sheet);
                               _react(message, emoji);
                             },
-                            child: Text(
-                              emoji,
-                              style: const TextStyle(fontSize: 30),
+                            child: Container(
+                              padding: const EdgeInsets.all(3),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: myReaction == emoji
+                                    ? const Color(0xFFE5E5E5)
+                                    : null,
+                              ),
+                              child: Text(
+                                emoji,
+                                style: const TextStyle(fontSize: 28),
+                              ),
                             ),
                           ),
+                        GestureDetector(
+                          onTap: () {
+                            Navigator.pop(sheet);
+                            _pickEmoji(message);
+                          },
+                          child: const CircleAvatar(
+                            radius: 18,
+                            backgroundColor: Color(0xFFF1F1F1),
+                            child: Icon(Icons.add, color: Colors.black),
+                          ),
+                        ),
                       ],
                     ),
                   ),
+                if (!gone && myReaction != null)
+                  item(Icons.remove_circle_outline, 'Remove my reaction', () {
+                    _removeReaction(message);
+                  }),
                 if (!gone)
                   item(Icons.reply, 'Reply', () {
                     setState(() {
@@ -561,9 +727,8 @@ class _RealChatScreenState extends State<RealChatScreen> {
                     Clipboard.setData(ClipboardData(text: text));
                   }),
                 if (!gone && sticker)
-                  item(Icons.star_border, 'Add to favorites', () async {
-                    await addFavorite(url);
-                    _say('Added to favorites');
+                  item(Icons.star_border, 'Add to favorites', () {
+                    _saveSticker(url);
                   }),
                 if (!gone && mine && text.isNotEmpty && data['bigEmoji'] != true)
                   item(Icons.edit_outlined, 'Edit message', () {
@@ -738,12 +903,15 @@ class _RealChatScreenState extends State<RealChatScreen> {
               ),
             ),
           if (sticker)
-            Image.network(
-              url,
-              width: 140,
-              height: 140,
-              errorBuilder: (_, __, ___) =>
-                  const Icon(Icons.broken_image_outlined, size: 50),
+            GestureDetector(
+              onTap: () => _viewSticker(url),
+              child: Image.network(
+                url,
+                width: 140,
+                height: 140,
+                errorBuilder: (_, __, ___) =>
+                    const Icon(Icons.broken_image_outlined, size: 50),
+              ),
             )
           else if (url.isNotEmpty)
             Padding(
@@ -820,7 +988,9 @@ class _RealChatScreenState extends State<RealChatScreen> {
               children: [
                 content,
                 if (counts.isNotEmpty)
-                  Container(
+                  GestureDetector(
+                    onTap: () => _showReactions(message),
+                    child: Container(
                     margin: const EdgeInsets.only(top: 3),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
@@ -837,6 +1007,7 @@ class _RealChatScreenState extends State<RealChatScreen> {
                               e.value > 1 ? '${e.key} ${e.value}' : e.key)
                           .join('  '),
                       style: const TextStyle(fontSize: 13),
+                    ),
                     ),
                   ),
               ],
