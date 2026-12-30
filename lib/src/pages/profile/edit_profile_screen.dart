@@ -30,6 +30,7 @@ const Map<String, _Frame> _frames = {
   'red_zebra': _Frame('red_frame_round_zebra_20261122_115803', 1211, 801, 800, 874),
   // Moving frame
   'blue_lightning': _Frame('frame_blue_lightning.webp', 1488, 800, 800, 1308),
+  'floating_hearts': _Frame('frame_floating_hearts.webp', 800, 800, 800, 780),
 };
 
 /// A profile picture inside a WAYV frame.
