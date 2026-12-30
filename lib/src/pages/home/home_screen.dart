@@ -367,12 +367,16 @@ class WayvPostCard extends StatelessWidget {
                     child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        post.username,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                          color: Colors.black,
+                      LiveName(
+                        uid: post.uid,
+                        fallback: post.username,
+                        builder: (name) => Text(
+                          name,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                            color: Colors.black,
+                          ),
                         ),
                       ),
                       Text(
@@ -424,16 +428,20 @@ class WayvPostCard extends StatelessWidget {
           if (post.caption.isNotEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 17),
-              child: RichText(
-                text: TextSpan(
-                  style: const TextStyle(color: Colors.black, fontSize: 13),
-                  children: [
-                    TextSpan(
-                      text: '${post.username} ',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    TextSpan(text: post.caption),
-                  ],
+              child: LiveName(
+                uid: post.uid,
+                fallback: post.username,
+                builder: (name) => Text.rich(
+                  TextSpan(
+                    style: const TextStyle(color: Colors.black, fontSize: 13),
+                    children: [
+                      TextSpan(
+                        text: '$name ',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      TextSpan(text: post.caption),
+                    ],
+                  ),
                 ),
               ),
             ),
