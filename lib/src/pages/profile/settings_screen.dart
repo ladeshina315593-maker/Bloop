@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
@@ -122,6 +123,11 @@ class SettingsScreen extends StatelessWidget {
       if (files.isNotEmpty) {
         await bucket.remove([for (final file in files) '$uid/${file.name}']);
       }
+
+      // Take me off the world map
+      try {
+        await FirebaseFirestore.instance.collection('map').doc(uid).delete();
+      } catch (_) {}
 
       // Delete profile data
       await ProfileRepository().deleteProfile(uid);
