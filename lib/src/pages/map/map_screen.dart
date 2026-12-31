@@ -36,6 +36,8 @@ class _MapScreenState extends State<MapScreen> {
   bool _centred = false;
   bool _busy = false;
   int _online = 0;
+  bool _searching = false;
+  final _query = TextEditingController();
 
   @override
   void initState() {
@@ -63,6 +65,7 @@ class _MapScreenState extends State<MapScreen> {
 
   @override
   void dispose() {
+    _query.dispose();
     _sub?.cancel();
     _timer?.cancel();
     _people.removeListener(_push);
@@ -219,6 +222,38 @@ class _MapScreenState extends State<MapScreen> {
       'lat': double.parse(found.first.latitude.toStringAsFixed(2)),
       'lng': double.parse(found.first.longitude.toStringAsFixed(2)),
     };
+  }
+
+  // Take me to a country or town I searched for
+  Future<void> _goTo(String value) async {
+    final text = value.trim();
+    if (text.isEmpty || _busy) return;
+    setState(() => _busy = true);
+
+    try {
+      final found = await locationFromAddress(text);
+      if (found.isEmpty) throw 'Not found';
+      final spot = found.first;
+
+      // Countries are shown from higher up than towns
+      var zoom = 9.0;
+      try {
+        final places = await placemarkFromCoordinates(
+          spot.latitude,
+          spot.longitude,
+        );
+        final country = places.isEmpty ? null : places.first.country;
+        if (country?.toLowerCase() == text.toLowerCase()) zoom = 4;
+      } catch (_) {}
+
+      await _web.runJavaScript(
+        'go(${spot.latitude}, ${spot.longitude}, $zoom)',
+      );
+    } catch (_) {
+      _say('Could not find "$text"');
+    }
+
+    if (mounted) setState(() => _busy = false);
   }
 
   Future<Map<String, dynamic>> _areaFromName(String text) async {
@@ -386,8 +421,35 @@ class _MapScreenState extends State<MapScreen> {
         backgroundColor: const Color(0xFF060A1C),
         foregroundColor: Colors.white,
         elevation: 0,
-        title: Text('World  •  $_online online'),
+        title: _searching
+            ? TextField(
+                controller: _query,
+                autofocus: true,
+                textInputAction: TextInputAction.search,
+                style: const TextStyle(color: Colors.white),
+                cursorColor: Colors.white,
+                decoration: const InputDecoration(
+                  hintText: 'Search a country or town',
+                  hintStyle: TextStyle(color: Colors.white54),
+                  border: InputBorder.none,
+                ),
+                onSubmitted: _goTo,
+              )
+            : Text('World  •  $_online online'),
         actions: [
+          IconButton(
+            // The X clears the words first, then closes search
+            onPressed: () => setState(() {
+              if (!_searching) {
+                _searching = true;
+              } else if (_query.text.isNotEmpty) {
+                _query.clear();
+              } else {
+                _searching = false;
+              }
+            }),
+            icon: Icon(_searching ? Icons.close : Icons.search),
+          ),
           IconButton(
             onPressed: _settings,
             icon: const Icon(Icons.tune),
@@ -577,6 +639,7 @@ function setPeople(list) {
     if (!seen[id]) { markers[id].marker.remove(); delete markers[id]; }
   });
 }
+function go(lat, lng, zoom) { if (map) map.flyTo({center: [lng, lat], zoom: zoom}); }
 function face(lat, lng) { if (map) map.jumpTo({center: [lng, lat], zoom: 2.2}); }
 function fly(lat, lng) { if (map) map.flyTo({center: [lng, lat], zoom: 9}); }
 
