@@ -258,6 +258,12 @@ class _ChatsScreenState extends State<ChatsScreen> {
                     Icons.search,
                     color: Colors.black54,
                   ),
+                  suffixIcon: searchController.text.isEmpty
+                      ? null
+                      : IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () => setState(searchController.clear),
+                        ),
                   filled: true,
                   fillColor: const Color(0xFFF5F5F5),
                   contentPadding:
@@ -445,7 +451,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
                   Container(
                     padding: const EdgeInsets.all(6),
                     decoration: const BoxDecoration(
-                      color: Colors.black,
+                      color: Colors.red,
                       shape: BoxShape.circle,
                     ),
                     child: Text(
