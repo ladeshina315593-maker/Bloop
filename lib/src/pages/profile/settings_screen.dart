@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 
+import '../games/chess_screen.dart';
 import '../../../main.dart';
 import '../../repositories/auth_repository.dart';
 import '../../repositories/profile_repository.dart';
@@ -194,6 +195,17 @@ class SettingsScreen extends StatelessWidget {
               Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const BlockedUsersScreen()),
+              );
+            },
+          ),
+
+          _SettingsTile(
+            icon: Icons.sports_esports_outlined,
+            title: 'Game records',
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const GameRecordsScreen()),
               );
             },
           ),
