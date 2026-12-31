@@ -27,6 +27,15 @@ service cloud.firestore {
               || request.time > resource.data.usernameChangedAt + duration.value(7, 'd'))));
       allow delete: if request.auth != null && request.auth.uid == userId;
 
+      // People this person has blocked
+      match /blocked/{blockedId} {
+        allow read: if request.auth != null
+          && (request.auth.uid == userId || request.auth.uid == blockedId);
+        allow create, update: if request.auth != null
+          && request.auth.uid == userId && blockedId != userId;
+        allow delete: if request.auth != null && request.auth.uid == userId;
+      }
+
       match /followers/{followerId} {
         allow read: if request.auth != null;
         allow create: if request.auth != null
@@ -173,6 +182,9 @@ service cloud.firestore {
       match /messages/{messageId} {
         allow read: if inChat();
         allow create: if inChat()
+          && (chatId.matches('group-.*')
+            || (!exists(/databases/$(database)/documents/users/$(chatId.split('_')[0])/blocked/$(request.auth.uid))
+              && !exists(/databases/$(database)/documents/users/$(chatId.split('_')[1])/blocked/$(request.auth.uid))))
           && request.auth.token.email_verified == true
           && request.resource.data.senderId == request.auth.uid
           && request.resource.data.text is string
@@ -211,8 +223,8 @@ service cloud.firestore {
       allow get: if request.auth != null
         && (request.auth.uid == userId
           || resource == null
-          || resource.data.visibility == 'everyone'
-          || friends());
+          || (!exists(/databases/$(database)/documents/users/$(userId)/blocked/$(request.auth.uid))
+            && (resource.data.visibility == 'everyone' || friends())));
       allow list: if request.auth != null
         && resource.data.visibility == 'everyone';
       allow create, update: if request.auth != null
