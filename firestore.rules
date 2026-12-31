@@ -131,6 +131,59 @@ service cloud.firestore {
       }
     }
 
+    // Games between two friends
+    match /games/{gameId} {
+      function joins() {
+        return resource.data.status == 'waiting'
+          && request.resource.data.status == 'playing'
+          && request.auth.uid == resource.data.players[1]
+          && request.resource.data.moves == resource.data.moves
+          && request.resource.data.winner == '';
+      }
+      function cancels() {
+        return resource.data.status == 'waiting'
+          && request.resource.data.status == 'cancelled'
+          && request.resource.data.moves == resource.data.moves
+          && request.resource.data.winner == '';
+      }
+      function addsMove() {
+        let n = resource.data.moves.size();
+        return resource.data.status == 'playing'
+          && request.auth.uid == resource.data.players[n % 2]
+          && request.resource.data.moves.size() == n + 1
+          && (n == 0 || request.resource.data.moves[0:n] == resource.data.moves)
+          && ((request.resource.data.status == 'playing'
+              && request.resource.data.winner == '')
+            || (request.resource.data.status == 'over'
+              && request.resource.data.winner in [request.auth.uid, '']));
+      }
+      function resigns() {
+        return resource.data.status == 'playing'
+          && request.resource.data.status == 'over'
+          && request.resource.data.moves == resource.data.moves
+          && request.resource.data.reason == 'resigned'
+          && request.resource.data.winner != request.auth.uid
+          && request.resource.data.winner in resource.data.players;
+      }
+
+      allow read: if request.auth != null
+        && request.auth.uid in resource.data.players;
+      allow create: if request.auth != null
+        && request.auth.token.email_verified == true
+        && request.resource.data.players.size() == 2
+        && request.resource.data.players[0] == request.auth.uid
+        && request.resource.data.players[1] != request.auth.uid
+        && request.resource.data.status == 'waiting'
+        && request.resource.data.moves.size() == 0
+        && request.resource.data.winner == '';
+      allow update: if request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.uid in resource.data.players
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'moves', 'winner', 'reason', 'updatedAt'])
+        && (joins() || cancels() || addsMove() || resigns());
+    }
+
     match /chats/{chatId} {
       function inChat() {
         return request.auth != null
