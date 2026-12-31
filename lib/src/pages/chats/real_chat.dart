@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:emoji_picker_flutter/emoji_picker_flutter.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -17,6 +16,129 @@ import 'chat_extras.dart';
 
 typedef MessageDoc = QueryDocumentSnapshot<Map<String, dynamic>>;
 
+// ---------------- BUILT-IN EMOJI LIST ----------------
+
+const List<String> kAllEmojis = [
+  // Hearts & Love
+  '❤️', '🩷', '🧡', '💛', '💚', '💙', '🩵', '💜', '🤎', '🖤', '🩶', '🤍',
+  '💔', '❤️‍🔥', '❤️‍🩹', '❣️', '💕', '💞', '💓', '💗', '💖', '💘', '💝', '💟',
+  '♥️', '💌', '💋', '🥰', '😍', '🤩', '😘', '😗', '😙', '😚',
+
+  // Smileys & Faces
+  '😀', '😃', '😄', '😁', '😆', '😅', '🤣', '😂', '🙂', '🙃', '🫠', '😉',
+  '😊', '😇', '🥹', '😋', '😛', '😝', '😜', '🤪', '🤨', '🧐', '🤓', '😎',
+  '🥸', '🤩', '🥳', '😏', '😒', '😞', '😔', '😟', '😕', '🫤', '😣', '😖',
+  '😫', '😩', '🥺', '😢', '😭', '😤', '😠', '😡', '🤬', '🤯', '😳', '🥵',
+  '🥶', '😱', '😨', '😰', '😥', '😓', '🫣', '🤗', '🫡', '🤔', '🫢', '🤭',
+  '🤫', '🤥', '😶', '😐', '😑', '😬', '🙄', '😯', '😦', '😧', '😮', '😲',
+  '🥱', '😴', '🤤', '😪', '😵', '😵‍💫', '🤐', '🥴', '🤢', '🤮', '🤧', '😷',
+  '🤒', '🤕', '🤑', '🤠', '😈', '👿', '👹', '👺', '🤡', '💩', '👻', '💀',
+  '☠️', '👽', '👾', '🤖', '🎃', '😺', '😸', '😹', '😻', '😼', '😽', '🙀',
+  '😿', '😾',
+
+  // Gestures & People
+  '👍', '👎', '👌', '🤌', '🤏', '✌️', '🤞', '🫰', '🤟', '🤘', '🤙', '👈',
+  '👉', '👆', '🖕', '👇', '☝️', '🫵', '👋', '🤚', '🖐️', '✋', '🖖', '🫱',
+  '🫲', '🫳', '🫴', '👏', '🙌', '🫶', '👐', '🤲', '🤝', '🙏', '✍️', '💅',
+  '🤳', '💪', '🦾', '🦿', '🦵', '🦶', '👂', '🦻', '👃', '🧠', '🫀', '🫁',
+  '🦷', '🦴', '👀', '👁️', '👅', '👄', '🫦', '👶', '🧒', '👦', '👧', '🧑',
+  '👱', '👨', '🧔', '👩', '🧓', '👴', '👵', '🙍', '🙎', '🙅', '🙆', '💁',
+  '🙋', '🧏', '🙇', '🤦', '🤷', '👮', '🕵️', '💂', '🥷', '👷', '🫅', '🤴',
+  '👸', '👳', '👲', '🧕', '🤵', '👰', '🤰', '🫃', '🫄', '🤱', '👼', '🎅',
+  '🤶', '🦸', '🦹', '🧙', '🧚', '🧛', '🧜', '🧝', '🧞', '🧟', '🧌', '💆',
+  '💇', '🚶', '🧍', '🧎', '🏃', '💃', '🕺', '🕴️', '👯', '🧖', '🧗', '🤺',
+  '🏇', '⛷️', '🏂', '🏌️', '🏄', '🚣', '🏊', '⛹️', '🏋️', '🚴', '🚵', '🤸',
+  '🤼', '🤽', '🤾', '🤹', '🧘', '🛀', '🛌', '👭', '👫', '👬', '💏', '💑',
+  '👪',
+
+  // Animals & Nature
+  '🐶', '🐱', '🐭', '🐹', '🐰', '🦊', '🐻', '🐼', '🐻‍❄️', '🐨', '🐯', '🦁',
+  '🐮', '🐷', '🐽', '🐸', '🐵', '🙈', '🙉', '🙊', '🐒', '🐔', '🐧', '🐦',
+  '🐤', '🐣', '🐥', '🦆', '🦅', '🦉', '🦇', '🐺', '🐗', '🐴', '🦄', '🐝',
+  '🪱', '🐛', '🦋', '🐌', '🐞', '🐜', '🪰', '🪲', '🪳', '🦟', '🦗', '🕷️',
+  '🕸️', '🦂', '🐢', '🐍', '🦎', '🦖', '🦕', '🐙', '🦑', '🦐', '🦞', '🦀',
+  '🐡', '🐠', '🐟', '🐬', '🐳', '🐋', '🦈', '🐊', '🐅', '🐆', '🦓', '🦍',
+  '🦧', '🐘', '🦛', '🦏', '🐪', '🐫', '🦒', '🦘', '🦬', '🐃', '🐂', '🐄',
+  '🐎', '🐖', '🐏', '🐑', '🦙', '🐐', '🦌', '🐕', '🐩', '🦮', '🐕‍🦺', '🐈',
+  '🐈‍⬛', '🪶', '🐓', '🦃', '🦤', '🦚', '🦜', '🦢', '🦩', '🕊️', '🐇', '🦝',
+  '🦨', '🦡', '🦫', '🦦', '🦥', '🐁', '🐀', '🐿️', '🦔', '🐾', '🐉', '🐲',
+  '🌵', '🎄', '🌲', '🌳', '🌴', '🪵', '🌱', '🌿', '☘️', '🍀', '🎍', '🎋',
+  '🍃', '🍂', '🍁', '🍄', '🐚', '🪨', '🌾', '💐', '🌷', '🌹', '🥀', '🌺',
+  '🌸', '🌼', '🌻', '🌞', '🌝', '🌛', '🌜', '🌚', '🌕', '🌖', '🌗', '🌘',
+  '🌑', '🌒', '🌓', '🌔', '🌙', '🌎', '🌍', '🌏', '🪐', '💫', '⭐', '🌟',
+  '✨', '⚡', '☄️', '💥', '🔥', '🌪️', '🌈', '☀️', '🌤️', '⛅', '🌥️', '☁️',
+  '🌦️', '🌧️', '⛈️', '🌩️', '🌨️', '❄️', '☃️', '⛄', '🌬️', '💨', '💧', '💦',
+  '🫧', '☔', '☂️', '🌊', '🌫️',
+
+  // Food & Drink
+  '🍏', '🍎', '🍐', '🍊', '🍋', '🍌', '🍉', '🍇', '🍓', '🫐', '🍈', '🍒',
+  '🍑', '🥭', '🍍', '🥥', '🥝', '🍅', '🍆', '🥑', '🥦', '🥬', '🥒', '🌶️',
+  '🫑', '🌽', '🥕', '🫒', '🧄', '🧅', '🥔', '🍠', '🫘', '🥐', '🥯', '🍞',
+  '🥖', '🥨', '🧀', '🥚', '🍳', '🧈', '🥞', '🧇', '🥓', '🥩', '🍗', '🍖',
+  '🌭', '🍔', '🍟', '🍕', '🫓', '🥪', '🥙', '🧆', '🌮', '🌯', '🫔', '🥗',
+  '🥘', '🫕', '🍝', '🍜', '🍲', '🍛', '🍣', '🍱', '🥟', '🦪', '🍤', '🍙',
+  '🍚', '🍘', '🍥', '🥠', '🥮', '🍢', '🍡', '🍧', '🍨', '🍦', '🥧', '🧁',
+  '🍰', '🎂', '🍮', '🍭', '🍬', '🍫', '🍿', '🍩', '🍪', '🌰', '🥜', '🍯',
+  '🥛', '🍼', '🫖', '☕', '🍵', '🧃', '🥤', '🧋', '🍶', '🍺', '🍻', '🥂',
+  '🍷', '🥃', '🍸', '🍹', '🧉', '🍾', '🧊', '🥄', '🍴', '🍽️', '🥣', '🥡',
+  '🥢', '🧂',
+
+  // Activities & Sports
+  '⚽', '🏀', '🏈', '⚾', '🥎', '🎾', '🏐', '🏉', '🥏', '🎱', '🪀', '🏓',
+  '🏸', '🏒', '🏑', '🥍', '🏏', '🪃', '🥅', '⛳', '🪁', '🏹', '🎣', '🤿',
+  '🥊', '🥋', '🎽', '🛹', '🛼', '🛷', '⛸️', '🥌', '🎿', '⛸️', '🎯', '🪀',
+  '🪃', '🎮', '🕹️', '🎰', '🎲', '🧩', '🧸', '🪅', '🪩', '🪆', '♟️', '🎭',
+  '🎨', '🧵', '🪡', '🧶', '🪢', '🎼', '🎵', '🎶', '🎤', '🎧', '🎷', '🪗',
+  '🎸', '🎹', '🎺', '🎻', '🪕', '🥁', '🪘', '🎬', '🏆', '🏅', '🥇', '🥈',
+  '🥉', '🎖️', '🎗️', '🎟️', '🎫', '🎪', '🤹', '🎉', '🎊', '🎈', '🎂', '🎁',
+  '🎀', '🪄', '🎃', '🎄', '🎆', '🎇', '🧨', '✨', '🎐', '🎏', '🎑', '🧧',
+
+  // Travel & Places
+  '🚗', '🚕', '🚙', '🚌', '🚎', '🏎️', '🚓', '🚑', '🚒', '🚐', '🛻', '🚚',
+  '🚛', '🚜', '🦯', '🦽', '🦼', '🛴', '🚲', '🛵', '🏍️', '🛺', '🚨', '🚔',
+  '🚍', '🚘', '🚖', '🚡', '🚠', '🚟', '🚃', '🚋', '🚞', '🚝', '🚄', '🚅',
+  '🚈', '🚂', '🚆', '🚇', '🚊', '🚉', '✈️', '🛫', '🛬', '🛩️', '💺', '🛰️',
+  '🚀', '🛸', '🚁', '🛶', '⛵', '🚤', '🛥️', '🛳️', '⛴️', '🚢', '⚓', '🪝',
+  '⛽', '🚧', '🚦', '🚥', '🚏', '🗺️', '🗿', '🗽', '🗼', '🏰', '🏯', '🏟️',
+  '🎡', '🎢', '🎠', '⛲', '⛱️', '🏖️', '🏝️', '🏜️', '🌋', '⛰️', '🏔️', '🗻',
+  '🏕️', '⛺', '🛖', '🏠', '🏡', '🏘️', '🏚️', '🏗️', '🏭', '🏢', '🏬', '🏣',
+  '🏤', '🏥', '🏦', '🏨', '🏪', '🏫', '🏩', '💒', '🏛️', '⛪', '🕌', '🕍',
+  '🛕', '🕋', '⛩️', '🛤️', '🛣️', '🗾', '🎑', '🏞️', '🌅', '🌄', '🌠', '🎇',
+  '🌆', '🌇', '🌃', '🌌', '🌉', '🌁',
+
+  // Objects & Symbols
+  '⌚', '📱', '📲', '💻', '⌨️', '🖥️', '🖨️', '🖱️', '🖲️', '🕹️', '🗜️', '💽',
+  '💾', '💿', '📀', '📼', '📷', '📸', '📹', '🎥', '📽️', '🎞️', '📞', '☎️',
+  '📟', '📠', '📺', '📻', '🎙️', '🎚️', '🎛️', '🧭', '⏱️', '⏲️', '⏰', '🕰️',
+  '⌛', '⏳', '📡', '🔋', '🪫', '🔌', '💡', '🔦', '🕯️', '🪔', '🧯', '🛢️',
+  '💸', '💵', '💴', '💶', '💷', '🪙', '💰', '💳', '💎', '⚖️', '🪜', '🧰',
+  '🪛', '🔧', '🔨', '⚒️', '🛠️', '⛏️', '🪚', '🔩', '⚙️', '🪤', '🧱', '⛓️',
+  '🧲', '🔫', '💣', '🧨', '🪓', '🔪', '🗡️', '⚔️', '🛡️', '🚬', '⚰️', '🪦',
+  '⚱️', '🏺', '🔮', '📿', '🧿', '💈', '⚗️', '🔭', '🔬', '🕳️', '🩹', '🩺',
+  '💊', '💉', '🩸', '🧬', '🦠', '🧫', '🧪', '🌡️', '🧹', '🪠', '🧺', '🧻',
+  '🚽', '🚰', '🚿', '🛁', '🛀', '🧼', '🪥', '🪒', '🧽', '🪣', '🧴', '🛎️',
+  '🔑', '🗝️', '🚪', '🪑', '🛋️', '🛏️', '🛌', '🧸', '🪆', '🖼️', '🪞', '🪟',
+  '🛍️', '🛒', '🎁', '🎈', '🎏', '🎀', '🪄', '🪙', '🧧', '📩', '📨', '📧',
+  '💌', '📥', '📤', '📦', '🏷️', '🪧', '📪', '📫', '📬', '📭', '📮', '📯',
+  '📜', '📃', '📄', '📑', '🧾', '📊', '📈', '📉', '🗒️', '🗓️', '📆', '📅',
+  '🗑️', '📇', '🗃️', '🗳️', '🗄️', '📋', '📁', '📂', '🗂️', '🗞️', '📰', '📓',
+  '📔', '📒', '📕', '📗', '📘', '📙', '📚', '📖', '🔖', '🧷', '🔗', '📎',
+  '🖇️', '📐', '📏', '🧮', '📌', '📍', '✂️', '🖊️', '🖋️', '✒️', '🖌️', '🖍️',
+  '📝', '✏️', '🔍', '🔎', '🔏', '🔐', '🔒', '🔓',
+
+  // Symbols & Flags
+  '💯', '💢', '💥', '💫', '💦', '💨', '🕳️', '💬', '🗨️', '🗯️', '💭', '💤',
+  '✅', '❌', '❎', '➕', '➖', '➗', '✖️', '🟰', '♾️', '‼️', '⁉️', '❓',
+  '❔', '❕', '❗', '〰️', '💲', '💱', '©️', '®️', '™️', '🔴', '🟠', '🟡',
+  '🟢', '🔵', '🟣', '⚫', '⚪', '🟤', '🔞', '📵', '🚫', '💯', '🔞', '⚠️',
+  '🚸', '⛔', '🚳', '🚭', '🚯', '🚱', '🚷', '📵', '🔕', '🔇', '🔈', '🔉',
+  '🔊', '📢', '📣', '📯', '🔔', '🔔', '🎵', '🎶', '💹', '📳', '📴', '♀️',
+  '♂️', '⚕️', '♻️', '⚜️', '🔱', '📛', '🔰', '⭕', '✅', '☑️', '✔️', '❎',
+  '🔘', '🔘', '🔲', '🔳', '▪️', '▫️', '◾', '◽', '◼️', '◻️', '🟥', '🟧',
+  '🟨', '🟩', '🟦', '🟪', '⬛', '⬜', '🟫', '🔶', '🔷', '🔸', '🔹', '🔺',
+  '🔻', '💠', '🔘', '🔘', '🏁', '🚩', '🎌', '🏴', '🏳️', '🏳️‍🌈', '🏴‍☠️',
+];
+
 // ---------------- DATA ----------------
 
 class ChatService {
@@ -29,6 +151,38 @@ class ChatService {
 
   static Stream<QuerySnapshot<Map<String, dynamic>>> myChats() =>
       chats.where('members', arrayContains: me).snapshots();
+
+  // Frequently used emojis (persisted in Firestore user doc)
+  static List<String> frequentEmojis = [
+    '❤️', '😂', '🤣', '😍', '🥰', '😮', '😢', '😭', '😡', '👍', '👎', '👏',
+  ];
+
+  static Future<void> loadFrequentEmojis() async {
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(me)
+          .get();
+      final list = doc.data()?['frequentEmojis'] as List?;
+      if (list != null && list.isNotEmpty) {
+        frequentEmojis = list.map((e) => e.toString()).toList();
+      }
+    } catch (_) {}
+  }
+
+  static Future<void> rememberEmoji(String emoji) async {
+    frequentEmojis.remove(emoji);
+    frequentEmojis.insert(0, emoji);
+    if (frequentEmojis.length > 21) {
+      frequentEmojis = frequentEmojis.sublist(0, 21);
+    }
+    try {
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(me)
+          .set({'frequentEmojis': frequentEmojis}, SetOptions(merge: true));
+    } catch (_) {}
+  }
 
   // Uploads a picture and gives back its link
   static Future<String> upload(File file, String name) async {
@@ -224,6 +378,9 @@ class _RealChatScreenState extends State<RealChatScreen> {
     _people.addListener(_refresh);
     _listenMessages(60);
     _checkBlock();
+    ChatService.loadFrequentEmojis().then((_) {
+      if (mounted) setState(() {});
+    });
 
     _chatSub = ChatService.chats.doc(_chatId).snapshots().listen(
       (snapshot) {
@@ -634,52 +791,144 @@ class _RealChatScreenState extends State<RealChatScreen> {
       await message.reference.update({
         'reactions.${ChatService.me}': same ? FieldValue.delete() : emoji,
       });
+      if (!same) {
+        await ChatService.rememberEmoji(emoji);
+        if (mounted) setState(() {});
+      }
     } catch (e) {
       _say('Could not react: $e');
     }
   }
 
+  // Custom built-in emoji picker (no external package, no crash)
   Future<void> _pickEmoji(MessageDoc message) async {
     final emoji = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (sheet) => Padding(
-        // Stay above the keyboard while searching
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(sheet).viewInsets.bottom,
-        ),
-        child: SafeArea(
-          child: SizedBox(
-            height: 360,
-            width: double.infinity,
-            child: Localizations(
-              locale: const Locale('en', 'US'),
-              delegates: const [
-                DefaultMaterialLocalizations.delegate,
-                DefaultWidgetsLocalizations.delegate,
-              ],
-              child: Material(
-                color: Colors.white,
-                child: EmojiPicker(
-                  onEmojiSelected: (_, emoji) =>
-                      Navigator.pop(sheet, emoji.emoji),
-                  config: const Config(
-                    height: 360,
-                    checkPlatformCompatibility: true,
-                    bottomActionBarConfig: BottomActionBarConfig(
-                      showBackspaceButton: false,
-                      backgroundColor: Colors.black,
-                      buttonColor: Colors.black,
-                    ),
+      builder: (sheet) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            final frequent = ChatService.frequentEmojis;
+
+            void pick(String e) {
+              Navigator.pop(sheet, e);
+            }
+
+            return Material(
+              color: Colors.transparent,
+              child: Container(
+                height: MediaQuery.of(sheet).size.height * 0.72,
+                decoration: const BoxDecoration(
+                  color: Color(0xFFD6D6D6),
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                ),
+                child: SafeArea(
+                  top: false,
+                  child: Column(
+                    children: [
+                      const SizedBox(height: 10),
+                      Container(
+                        width: 44,
+                        height: 5,
+                        decoration: BoxDecoration(
+                          color: Colors.grey.shade600,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+
+                      // Frequently used section
+                      if (frequent.isNotEmpty) ...[
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 16),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              'Frequently used',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.black54,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          height: 54,
+                          child: ListView.builder(
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            itemCount: frequent.length,
+                            itemBuilder: (_, i) {
+                              final e = frequent[i];
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 4),
+                                child: GestureDetector(
+                                  onTap: () => pick(e),
+                                  child: Container(
+                                    width: 50,
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                    alignment: Alignment.center,
+                                    child: Text(
+                                      e,
+                                      style: const TextStyle(fontSize: 26),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        const Divider(height: 1, color: Color(0xFFBFBFBF)),
+                      ],
+
+                      // All emojis grid (7 columns, like your screenshot)
+                      Expanded(
+                        child: GridView.builder(
+                          padding: const EdgeInsets.all(12),
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 7,
+                            crossAxisSpacing: 8,
+                            mainAxisSpacing: 8,
+                            childAspectRatio: 0.95,
+                          ),
+                          itemCount: kAllEmojis.length,
+                          itemBuilder: (context, index) {
+                            final emoji = kAllEmojis[index];
+                            return GestureDetector(
+                              onTap: () => pick(emoji),
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                alignment: Alignment.center,
+                                child: Text(
+                                  emoji,
+                                  style: const TextStyle(fontSize: 27),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
-            ),
-          ),
-        ),
-      ),
+            );
+          },
+        );
+      },
     );
+
     if (emoji != null && mounted) await _react(message, emoji);
   }
 
