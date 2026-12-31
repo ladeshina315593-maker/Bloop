@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart'
     show Supabase, FileOptions;
@@ -189,6 +191,51 @@ Future<void> _makeSticker(String path) async {
   await addFavorite(bucket.getPublicUrl(file));
 }
 
+// WAYV's own stickers: one picture holding 12, 4 across and 3 down
+const _wayvCount = 12;
+
+Future<List<Uint8List>> _cutStickers() async {
+  final file = await rootBundle.load('assets/images/wayv_stickers.png');
+  final codec = await ui.instantiateImageCodec(
+    file.buffer.asUint8List(file.offsetInBytes, file.lengthInBytes),
+  );
+  final sheet = (await codec.getNextFrame()).image;
+  final cut = <Uint8List>[];
+
+  for (var i = 0; i < _wayvCount; i++) {
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder).drawImageRect(
+      sheet,
+      Rect.fromLTWH((i % 4) * 320.0, (i ~/ 4) * 320.0, 320, 320),
+      const Rect.fromLTWH(0, 0, 320, 320),
+      Paint(),
+    );
+    final image = await recorder.endRecording().toImage(320, 320);
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    if (data == null) throw StateError('Could not load stickers');
+    cut.add(data.buffer.asUint8List());
+  }
+  return cut;
+}
+
+// Gives a built-in sticker a link. It is uploaded only the first time.
+Future<String> _wayvStickerUrl(int number, Uint8List bytes) async {
+  final path = '${ChatService.me}/sticker_wayv_$number.png';
+  final bucket = Supabase.instance.client.storage.from('avatars');
+  try {
+    await bucket.uploadBinary(
+      path,
+      bytes,
+      fileOptions: const FileOptions(contentType: 'image/png'),
+    );
+  } catch (e) {
+    final text = e.toString().toLowerCase();
+    // Already there from last time, which is fine
+    if (!text.contains('exists') && !text.contains('409')) rethrow;
+  }
+  return bucket.getPublicUrl(path);
+}
+
 class StickerSheet extends StatefulWidget {
   const StickerSheet({super.key});
 
@@ -204,6 +251,7 @@ class _StickerSheetState extends State<StickerSheet> {
   late final Stream<QuerySnapshot<Map<String, dynamic>>> _stream =
       _favorites.orderBy('createdAt', descending: true).snapshots();
   bool _making = false;
+  late final Future<List<Uint8List>> _wayv = _cutStickers();
 
   Future<void> _pick() async {
     final picked = await ImagePicker().pickImage(
@@ -224,6 +272,34 @@ class _StickerSheetState extends State<StickerSheet> {
     if (mounted) setState(() => _making = false);
   }
 
+  // Tap sends it, holding saves it to favorites
+  Future<void> _useWayv(
+    int number,
+    Uint8List bytes, {
+    required bool send,
+  }) async {
+    if (_making) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    setState(() => _making = true);
+    try {
+      final url = await _wayvStickerUrl(number, bytes);
+      if (send) {
+        if (mounted) navigator.pop(StickerChoice(url: url));
+        return;
+      }
+      await addFavorite(url);
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Added to favorites')),
+      );
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('Sticker problem: $e')),
+      );
+    }
+    if (mounted) setState(() => _making = false);
+  }
+
   Future<void> _remove(DocumentReference<Map<String, dynamic>> sticker) async {
     final yes = await ChatService.confirm(
       context,
@@ -237,7 +313,7 @@ class _StickerSheetState extends State<StickerSheet> {
   Widget build(BuildContext context) {
     return SafeArea(
       child: SizedBox(
-        height: 390,
+        height: 470,
         child: Column(
           children: [
             SizedBox(
@@ -263,7 +339,42 @@ class _StickerSheetState extends State<StickerSheet> {
             ),
             const Divider(height: 1),
             const Padding(
-              padding: EdgeInsets.all(10),
+              padding: EdgeInsets.fromLTRB(10, 8, 10, 4),
+              child: Text(
+                'WAYV stickers (hold to save)',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            SizedBox(
+              height: 92,
+              child: FutureBuilder<List<Uint8List>>(
+                future: _wayv,
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return const Center(child: Text('Stickers not found'));
+                  }
+                  final stickers = snapshot.data ?? [];
+
+                  return ListView.builder(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    itemCount: stickers.length,
+                    itemBuilder: (context, i) => GestureDetector(
+                      onTap: () => _useWayv(i, stickers[i], send: true),
+                      onLongPress: () =>
+                          _useWayv(i, stickers[i], send: false),
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
+                        child: Image.memory(stickers[i], width: 84, height: 84),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const Divider(height: 1),
+            const Padding(
+              padding: EdgeInsets.all(8),
               child: Text(
                 'Favorites (hold to remove)',
                 style: TextStyle(fontWeight: FontWeight.bold),
