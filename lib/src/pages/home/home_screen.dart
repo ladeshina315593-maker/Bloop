@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
+import '../map/map_screen.dart';
 import '../posts/posts.dart';
 import '../profile/user_profile_screen.dart';
 
@@ -135,6 +136,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               actions: [
+                IconButton(
+                  onPressed: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const MapScreen()),
+                  ),
+                  icon: const Icon(
+                    Icons.public_rounded,
+                    color: Colors.black,
+                    size: 26,
+                  ),
+                ),
                 IconButton(
                   onPressed: _search,
                   icon: const Icon(
