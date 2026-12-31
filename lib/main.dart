@@ -24,9 +24,10 @@ Future<void> main() async {
         await FirebaseAuth.instance.currentUser?.getIdToken(),
   );
 
-  await FirebaseMessagingService.instance.initialize();
-
   runApp(const WayvApp());
+
+  // Not awaited, so a slow network cannot freeze the start screen
+  FirebaseMessagingService.instance.initialize();
 }
 
 class WayvApp extends StatelessWidget {
