@@ -4,12 +4,27 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow read: if request.auth != null;
-      allow create, update: if request.auth != null
-        && request.auth.token.email_verified == true
-        && request.auth.uid == userId
-        && request.resource.data.uid == userId
-        && request.resource.data.username.matches('^[a-z0-9_]{3,20}$')
-        && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == userId;
+      function validProfile() {
+        return request.auth != null
+          && request.auth.token.email_verified == true
+          && request.auth.uid == userId
+          && request.resource.data.uid == userId
+          && request.resource.data.username.matches('^[a-z0-9_]{3,20}$')
+          && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.username)).data.uid == userId;
+      }
+
+      allow create: if validProfile()
+        && !('usernameChangedAt' in request.resource.data);
+
+      // username can change only once every 7 days
+      allow update: if validProfile()
+        && ((request.resource.data.username == resource.data.username
+            && request.resource.data.get('usernameChangedAt', null)
+              == resource.data.get('usernameChangedAt', null))
+          || (request.resource.data.username != resource.data.username
+            && request.resource.data.get('usernameChangedAt', null) == request.time
+            && (!('usernameChangedAt' in resource.data)
+              || request.time > resource.data.usernameChangedAt + duration.value(7, 'd'))));
       allow delete: if request.auth != null && request.auth.uid == userId;
 
       match /followers/{followerId} {
@@ -139,9 +154,21 @@ service cloud.firestore {
           || (chatId.matches('group-.*')
             && request.auth.uid in resource.data.members
             && request.resource.data.createdBy == resource.data.createdBy
-            && (request.resource.data.members == resource.data.members
-              || request.auth.uid == resource.data.createdBy
-              || request.resource.data.members == resource.data.members.removeAll([request.auth.uid]))));
+            && (
+              // chatting, typing, clearing
+              !request.resource.data.diff(resource.data).affectedKeys()
+                .hasAny(['members', 'admins', 'name', 'photoUrl', 'isGroup'])
+              // admins manage the group, but cannot push out the creator
+              || (request.auth.uid in resource.data.get('admins', [resource.data.createdBy])
+                && request.resource.data.name.size() <= 40
+                && (request.auth.uid == resource.data.createdBy
+                  || !(resource.data.createdBy in resource.data.members)
+                  || (resource.data.createdBy in request.resource.data.members
+                    && resource.data.createdBy in request.resource.data.get('admins', [resource.data.createdBy]))))
+              // anyone can leave
+              || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'admins'])
+                && request.resource.data.members == resource.data.members.removeAll([request.auth.uid])
+                && request.resource.data.get('admins', []) == resource.data.get('admins', []).removeAll([request.auth.uid])))));
 
       match /messages/{messageId} {
         allow read: if inChat();
@@ -172,6 +199,36 @@ service cloud.firestore {
     match /presence/{userId} {
       allow read: if request.auth != null;
       allow write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // World map: only the middle of an area is saved
+    match /map/{userId} {
+      function friends() {
+        return exists(/databases/$(database)/documents/users/$(userId)/following/$(request.auth.uid))
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid)/following/$(userId));
+      }
+
+      allow get: if request.auth != null
+        && (request.auth.uid == userId
+          || resource == null
+          || resource.data.visibility == 'everyone'
+          || friends());
+      allow list: if request.auth != null
+        && resource.data.visibility == 'everyone';
+      allow create, update: if request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(
+          ['uid', 'area', 'country', 'lat', 'lng', 'visibility', 'updatedAt'])
+        && request.resource.data.uid == userId
+        && request.resource.data.visibility in ['friends', 'everyone']
+        && request.resource.data.lat is number
+        && request.resource.data.lng is number
+        && request.resource.data.area is string
+        && request.resource.data.area.size() <= 100
+        && request.resource.data.country is string
+        && request.resource.data.country.size() <= 100;
+      allow delete: if request.auth != null && request.auth.uid == userId;
     }
 
     match /users/{userId}/stickers/{stickerId} {
