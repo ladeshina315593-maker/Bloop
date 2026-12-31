@@ -138,6 +138,32 @@ class ChatService {
     );
     return result == true;
   }
+
+  // ----- blocking -----
+
+  static CollectionReference<Map<String, dynamic>> blockedOf(String uid) =>
+      FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .collection('blocked');
+
+  static Stream<QuerySnapshot<Map<String, dynamic>>> myBlocked() =>
+      blockedOf(me).orderBy('blockedAt', descending: true).snapshots();
+
+  static Future<bool> isBlockedByMe(String otherUid) async =>
+      (await blockedOf(me).doc(otherUid).get()).exists;
+
+  static Future<bool> hasBlockedMe(String otherUid) async =>
+      (await blockedOf(otherUid).doc(me).get()).exists;
+
+  static Future<void> blockUser(String otherUid) =>
+      blockedOf(me).doc(otherUid).set({
+        'uid': otherUid,
+        'blockedAt': FieldValue.serverTimestamp(),
+      });
+
+  static Future<void> unblockUser(String otherUid) =>
+      blockedOf(me).doc(otherUid).delete();
 }
 
 // ---------------- CONVERSATION ----------------
@@ -174,6 +200,10 @@ class _RealChatScreenState extends State<RealChatScreen> {
   bool _busy = false;
   bool _searching = false;
 
+  // Block state
+  bool _blockedByMe = false;
+  bool _blockedMe = false;
+
   // Typing
   final Map<String, Timestamp> _typingStamp = {};
   final Map<String, DateTime> _typingSeen = {};
@@ -193,6 +223,7 @@ class _RealChatScreenState extends State<RealChatScreen> {
     _chatId = widget.groupId ?? ChatService.directId(widget.otherUid!);
     _people.addListener(_refresh);
     _listenMessages(60);
+    _checkBlock();
 
     _chatSub = ChatService.chats.doc(_chatId).snapshots().listen(
       (snapshot) {
@@ -225,6 +256,49 @@ class _RealChatScreenState extends State<RealChatScreen> {
 
     _clock = Timer.periodic(const Duration(seconds: 3), (_) => _refresh());
     ChatService.touch(_chatId, {'unread.${ChatService.me}': 0});
+  }
+
+  Future<void> _checkBlock() async {
+    if (_isGroup || widget.otherUid == null) return;
+    final mine = await ChatService.isBlockedByMe(widget.otherUid!);
+    final theirs = await ChatService.hasBlockedMe(widget.otherUid!);
+    if (mounted) {
+      setState(() {
+        _blockedByMe = mine;
+        _blockedMe = theirs;
+      });
+    }
+  }
+
+  Future<void> _toggleBlock() async {
+    final other = widget.otherUid;
+    if (other == null) return;
+
+    if (_blockedByMe) {
+      final yes = await ChatService.confirm(
+        context,
+        'Are you sure you want to unblock this user?',
+        'Unblock',
+      );
+      if (!yes || !mounted) return;
+      await ChatService.unblockUser(other);
+      if (mounted) {
+        setState(() => _blockedByMe = false);
+        _say('User unblocked');
+      }
+    } else {
+      final yes = await ChatService.confirm(
+        context,
+        'Are you sure you want to block this user?',
+        'Block',
+      );
+      if (!yes || !mounted) return;
+      await ChatService.blockUser(other);
+      if (mounted) {
+        setState(() => _blockedByMe = true);
+        _say('User blocked. Unblock anytime in Settings > Blocked users.');
+      }
+    }
   }
 
   void _refresh() {
@@ -324,6 +398,7 @@ class _RealChatScreenState extends State<RealChatScreen> {
     bool sticker = false,
     bool bigEmoji = false,
   }) async {
+    if (_blockedByMe || _blockedMe) return;
     if (_members.isEmpty) return;
     final reply = _replyText;
     setState(() => _replyText = null);
@@ -341,6 +416,15 @@ class _RealChatScreenState extends State<RealChatScreen> {
   }
 
   Future<void> _send() async {
+    if (_blockedByMe) {
+      _say('You blocked this user. Unblock in Settings > Blocked users.');
+      return;
+    }
+    if (_blockedMe) {
+      _say('You can no longer message this user.');
+      return;
+    }
+
     final text = _text.text.trim();
     if (text.isEmpty || _members.isEmpty) return;
 
@@ -365,6 +449,7 @@ class _RealChatScreenState extends State<RealChatScreen> {
   }
 
   Future<void> _sendPhoto(ImageSource source) async {
+    if (_blockedByMe || _blockedMe) return;
     final picked = await ImagePicker().pickImage(
       source: source,
       imageQuality: 75,
@@ -387,6 +472,7 @@ class _RealChatScreenState extends State<RealChatScreen> {
   }
 
   Future<void> _openStickers() async {
+    if (_blockedByMe || _blockedMe) return;
     final choice = await showModalBottomSheet<StickerChoice>(
       context: context,
       backgroundColor: Colors.white,
@@ -437,6 +523,103 @@ class _RealChatScreenState extends State<RealChatScreen> {
                 () => _sendPhoto(ImageSource.camera)),
           ],
         ),
+      ),
+    );
+  }
+
+  // ----- pinned messages -----
+
+  Future<void> _togglePin(MessageDoc message) async {
+    final pinned = _chat['pinnedMessageId'] == message.id;
+    final data = message.data();
+    final text = (data['text'] as String? ?? '').trim();
+    final preview = text.isNotEmpty
+        ? text
+        : data['sticker'] == true
+            ? 'Sticker'
+            : (data['imageUrl'] as String? ?? '').isNotEmpty
+                ? '📷 Photo'
+                : 'Message';
+
+    try {
+      if (pinned) {
+        await ChatService.chats.doc(_chatId).update({
+          'pinnedMessageId': FieldValue.delete(),
+          'pinnedText': FieldValue.delete(),
+          'pinnedSenderId': FieldValue.delete(),
+          'pinnedAt': FieldValue.delete(),
+        });
+        _say('Message unpinned');
+      } else {
+        await ChatService.chats.doc(_chatId).update({
+          'pinnedMessageId': message.id,
+          'pinnedText': preview,
+          'pinnedSenderId': data['senderId'] ?? '',
+          'pinnedAt': FieldValue.serverTimestamp(),
+        });
+        _say('Message pinned');
+      }
+    } catch (e) {
+      _say('Could not pin: $e');
+    }
+  }
+
+  Widget _pinnedBar() {
+    final text = _chat['pinnedText'] as String? ?? 'Pinned message';
+    final senderId = _chat['pinnedSenderId'] as String? ?? '';
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: const BoxDecoration(
+        color: Color(0xFFF5F5F5),
+        border: Border(bottom: BorderSide(color: Color(0xFFEEEEEE))),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.push_pin, size: 16, color: Colors.black87),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  senderId.isNotEmpty
+                      ? 'Pinned by ${_name(senderId)}'
+                      : 'Pinned message',
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: Colors.black54,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12, color: Colors.black),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.close, size: 16),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(),
+            onPressed: () async {
+              try {
+                await ChatService.chats.doc(_chatId).update({
+                  'pinnedMessageId': FieldValue.delete(),
+                  'pinnedText': FieldValue.delete(),
+                  'pinnedSenderId': FieldValue.delete(),
+                  'pinnedAt': FieldValue.delete(),
+                });
+              } catch (e) {
+                _say('Could not unpin: $e');
+              }
+            },
+          ),
+        ],
       ),
     );
   }
@@ -643,6 +826,14 @@ class _RealChatScreenState extends State<RealChatScreen> {
         'replyText': null,
         'reactions': <String, dynamic>{},
       });
+      if (_chat['pinnedMessageId'] == message.id) {
+        await ChatService.chats.doc(_chatId).update({
+          'pinnedMessageId': FieldValue.delete(),
+          'pinnedText': FieldValue.delete(),
+          'pinnedSenderId': FieldValue.delete(),
+          'pinnedAt': FieldValue.delete(),
+        });
+      }
       if (newest) {
         await ChatService.touch(
           _chatId,
@@ -759,6 +950,16 @@ class _RealChatScreenState extends State<RealChatScreen> {
                   item(Icons.copy_outlined, 'Copy', () {
                     Clipboard.setData(ClipboardData(text: text));
                   }),
+                if (!gone)
+                  item(
+                    _chat['pinnedMessageId'] == message.id
+                        ? Icons.push_pin
+                        : Icons.push_pin_outlined,
+                    _chat['pinnedMessageId'] == message.id
+                        ? 'Unpin message'
+                        : 'Pin message',
+                    () => _togglePin(message),
+                  ),
                 if (!gone && sticker)
                   item(Icons.star_border, 'Add to favorites', () {
                     _saveSticker(url);
@@ -798,6 +999,8 @@ class _RealChatScreenState extends State<RealChatScreen> {
         context,
         MaterialPageRoute(builder: (_) => GroupInfoScreen(groupId: _chatId)),
       );
+    } else if (choice == 'block') {
+      await _toggleBlock();
     } else if (choice == 'clear') {
       final yes = await ChatService.confirm(
         context,
@@ -1127,6 +1330,8 @@ class _RealChatScreenState extends State<RealChatScreen> {
   }
 
   Widget _composer() {
+    final blocked = _blockedByMe || _blockedMe;
+
     return Container(
       padding: const EdgeInsets.fromLTRB(8, 8, 12, 10),
       decoration: const BoxDecoration(
@@ -1162,50 +1367,62 @@ class _RealChatScreenState extends State<RealChatScreen> {
                 ),
               ],
             ),
-          Row(
-            children: [
-              IconButton(
-                onPressed: _busy ? null : _attach,
-                icon: const Icon(Icons.add_circle_outline, color: Colors.black),
+          if (blocked)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                _blockedByMe
+                    ? 'You blocked this user. Unblock in Settings > Blocked users.'
+                    : 'You cannot message this user.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.black54, fontSize: 13),
               ),
-              Expanded(
-                child: TextField(
-                  controller: _text,
-                  onChanged: _onType,
-                  minLines: 1,
-                  maxLines: 4,
-                  textCapitalization: TextCapitalization.sentences,
-                  inputFormatters: [LengthLimitingTextInputFormatter(1000)],
-                  decoration: InputDecoration(
-                    hintText: 'Write a message...',
-                    filled: true,
-                    fillColor: const Color(0xFFF5F5F5),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(25),
-                      borderSide: BorderSide.none,
+            )
+          else
+            Row(
+              children: [
+                IconButton(
+                  onPressed: _busy ? null : _attach,
+                  icon: const Icon(Icons.add_circle_outline, color: Colors.black),
+                ),
+                Expanded(
+                  child: TextField(
+                    controller: _text,
+                    onChanged: _onType,
+                    minLines: 1,
+                    maxLines: 4,
+                    textCapitalization: TextCapitalization.sentences,
+                    inputFormatters: [LengthLimitingTextInputFormatter(1000)],
+                    decoration: InputDecoration(
+                      hintText: 'Write a message...',
+                      filled: true,
+                      fillColor: const Color(0xFFF5F5F5),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(25),
+                        borderSide: BorderSide.none,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              GestureDetector(
-                onTap: _send,
-                child: const CircleAvatar(
-                  radius: 22,
-                  backgroundColor: Colors.black,
-                  child: Icon(
-                    Icons.send_rounded,
-                    color: Colors.white,
-                    size: 19,
+                const SizedBox(width: 8),
+                GestureDetector(
+                  onTap: _send,
+                  child: const CircleAvatar(
+                    radius: 22,
+                    backgroundColor: Colors.black,
+                    child: Icon(
+                      Icons.send_rounded,
+                      color: Colors.white,
+                      size: 19,
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
         ],
       ),
     );
@@ -1309,6 +1526,11 @@ class _RealChatScreenState extends State<RealChatScreen> {
               const PopupMenuItem(value: 'search', child: Text('Search')),
               if (_isGroup)
                 const PopupMenuItem(value: 'info', child: Text('Group info')),
+              if (!_isGroup)
+                PopupMenuItem(
+                  value: 'block',
+                  child: Text(_blockedByMe ? 'Unblock user' : 'Block user'),
+                ),
               const PopupMenuItem(value: 'clear', child: Text('Clear chat')),
               const PopupMenuItem(value: 'delete', child: Text('Delete chat')),
             ],
@@ -1328,6 +1550,8 @@ class _RealChatScreenState extends State<RealChatScreen> {
       body: SafeArea(
         child: Column(
           children: [
+            if ((_chat['pinnedMessageId'] as String?)?.isNotEmpty == true)
+              _pinnedBar(),
             Expanded(child: _list()),
             _composer(),
           ],
