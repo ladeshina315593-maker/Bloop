@@ -344,6 +344,7 @@ class PeoplePicker extends StatefulWidget {
 }
 
 class _PeoplePickerState extends State<PeoplePicker> {
+  final _box = TextEditingController();
   List<ProfileModel> _people = [];
   final Set<String> _picked = {};
   bool _loading = true;
@@ -359,6 +360,7 @@ class _PeoplePickerState extends State<PeoplePicker> {
   @override
   void dispose() {
     _wait?.cancel();
+    _box.dispose();
     super.dispose();
   }
 
@@ -411,11 +413,23 @@ class _PeoplePickerState extends State<PeoplePicker> {
             Padding(
               padding: const EdgeInsets.all(16),
               child: TextField(
-                decoration: const InputDecoration(
+                controller: _box,
+                decoration: InputDecoration(
                   hintText: 'Search by username',
-                  prefixIcon: Icon(Icons.search),
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: _box.text.isEmpty
+                      ? null
+                      : IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () {
+                            _wait?.cancel();
+                            setState(_box.clear);
+                            _search('');
+                          },
+                        ),
                 ),
                 onChanged: (value) {
+                  setState(() {});
                   _wait?.cancel();
                   _wait = Timer(const Duration(milliseconds: 400), () {
                     _search(value.trim().toLowerCase().replaceFirst('@', ''));
@@ -791,6 +805,19 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
         'admins': FieldValue.arrayUnion([others.first]),
       });
     }
+
+    // Tell the group first, while I am still a member
+    try {
+      final user = await _db.collection('users').doc(ChatService.me).get();
+      final name = user.data()?['fullName'] as String? ?? 'Someone';
+      await ChatService.send(
+        widget.groupId,
+        members: members,
+        isGroup: true,
+        text: '$name left the group',
+        system: true,
+      );
+    } catch (_) {}
 
     await _change({
       'members': FieldValue.arrayRemove([ChatService.me]),
