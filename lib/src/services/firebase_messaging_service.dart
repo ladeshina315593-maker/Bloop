@@ -7,6 +7,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../firebase_options.dart';
+import 'notify.dart';
 
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(
@@ -145,6 +146,10 @@ class FirebaseMessagingService {
     final notification = message.notification;
 
     if (notification == null) return;
+
+    // No alert for the chat I am already reading
+    final chatId = message.data['chatId'];
+    if (chatId != null && chatId == openChatId) return;
 
     await _localNotifications.show(
       notification.hashCode,
