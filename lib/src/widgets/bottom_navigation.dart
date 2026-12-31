@@ -2,6 +2,8 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
+import '../pages/chats/real_chat.dart' show ChatService;
+
 class WayvBottomNavigation extends StatefulWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
@@ -21,6 +23,10 @@ class _WayvBottomNavigationState extends State<WayvBottomNavigation> {
 
   // Where the finger is while sliding (0 = Home, 3 = Profile)
   double? _drag;
+
+  // My chats, to count the unread ones
+  late final _me = ChatService.me;
+  late final _chats = ChatService.myChats();
 
   double _positionFor(double x, double itemWidth) {
     return (x / itemWidth - 0.5).clamp(0.0, _labels.length - 1.0);
@@ -103,6 +109,52 @@ class _WayvBottomNavigationState extends State<WayvBottomNavigation> {
     );
   }
 
+  // Red number beside "Chats": how many chats have unread messages
+  Widget _badge(int index, Widget word) {
+    if (_labels[index] != 'Chats') return word;
+
+    return StreamBuilder(
+      stream: _chats,
+      builder: (context, snapshot) {
+        var count = 0;
+        for (final doc in snapshot.data?.docs ?? []) {
+          final unread = doc.data()['unread'] as Map<String, dynamic>?;
+          if (((unread?[_me] as num?) ?? 0) > 0) count++;
+        }
+
+        return Stack(
+          clipBehavior: Clip.none,
+          children: [
+            word,
+            if (count > 0)
+              Positioned(
+                right: -20,
+                top: -8,
+                child: Container(
+                  constraints: const BoxConstraints(minWidth: 18),
+                  height: 18,
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: Colors.red,
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Text(
+                    count > 99 ? '99+' : '$count',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
   Widget _words(double position) {
     return Row(
       children: List.generate(_labels.length, (index) {
@@ -115,7 +167,7 @@ class _WayvBottomNavigationState extends State<WayvBottomNavigation> {
             selected: widget.currentIndex == index,
             onTap: () => widget.onTap(index),
             child: Center(
-              child: Text(
+              child: _badge(index, Text(
                 _labels[index],
                 maxLines: 1,
                 softWrap: false,
@@ -128,7 +180,7 @@ class _WayvBottomNavigationState extends State<WayvBottomNavigation> {
                     near,
                   ),
                 ),
-              ),
+              )),
             ),
           ),
         );
