@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../map/map_screen.dart';
+import '../notifications/notifications_screen.dart';
 import '../posts/posts.dart';
 import '../profile/user_profile_screen.dart';
 
@@ -155,14 +156,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     size: 26,
                   ),
                 ),
-                IconButton(
-                  onPressed: () {},
-                  icon: const Icon(
-                    Icons.notifications_none_rounded,
-                    color: Colors.black,
-                    size: 26,
-                  ),
-                ),
+                const NotificationBell(),
                 const SizedBox(width: 8),
               ],
             ),
