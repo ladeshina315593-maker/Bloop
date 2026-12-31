@@ -1,5 +1,5 @@
 name: bloop
-description: "WAYV - Connect with the world."
+description: "Wayv - Connect with the world."
 publish_to: 'none'
 
 version: 1.0.0+1
@@ -22,6 +22,9 @@ dependencies:
   share_plus: ^13.3.1
   gal: ^2.3.3
   emoji_picker_flutter: ^5.0.1
+  webview_flutter: ^4.13.1
+  geolocator: ^14.0.2
+  geocoding: ^4.0.0
 
 dev_dependencies:
   flutter_test:
