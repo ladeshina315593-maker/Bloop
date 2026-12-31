@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/profile_model.dart';
 import '../../repositories/profile_repository.dart';
+import '../../services/notify.dart';
 import '../chats/real_chat.dart' show RealChatScreen;
 import '../home/home_screen.dart' show WayvPostCard;
 import '../posts/posts.dart';
@@ -161,6 +162,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
     try {
       await batch.commit();
+      if (!following) sendAlert('follow', targetUid: widget.uid);
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('Could not follow: $e')));
     }
