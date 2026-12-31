@@ -24,6 +24,9 @@ class _ChatsScreenState extends State<ChatsScreen> {
   Timer? _clock;
   String? _error;
 
+  // Active filter: All, Unread, Unreplied, Groups
+  String _filter = 'All';
+
   void _listen() {
     _chatSub = ChatService.myChats().listen(
       (snapshot) {
@@ -57,6 +60,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
             'groupName': data['name'],
             'groupPhoto': data['photoUrl'],
             'message': empty ? '' : data['lastMessage'] ?? '',
+            'lastSenderId': data['lastSenderId'],
             'unread': (unread?[me] as num?)?.toInt() ?? 0,
             '_lastUpdated': updated,
           });
@@ -108,15 +112,28 @@ class _ChatsScreenState extends State<ChatsScreen> {
       chat['online'] = _people.isOnline(uid);
     }
     chat['time'] = _timeLabel(chat['_lastUpdated'] as DateTime);
+    chat['unreplied'] = chat['lastSenderId'] != null &&
+        chat['lastSenderId'] != ChatService.me;
     return chat;
   }
 
   List<Map<String, dynamic>> get filteredConversations {
     final query = searchController.text.toLowerCase().trim();
 
-    if (query.isEmpty) return allConversations;
-
     return allConversations.where((chat) {
+      // 1. Filter logic
+      if (_filter == 'Unread') {
+        final unread = (chat['unread'] as int?) ?? 0;
+        if (unread <= 0) return false;
+      } else if (_filter == 'Unreplied') {
+        if (chat['unreplied'] != true) return false;
+      } else if (_filter == 'Groups') {
+        if (chat['isGroup'] != true) return false;
+      }
+
+      // 2. Search logic
+      if (query.isEmpty) return true;
+
       final name = chat['name'].toString().toLowerCase();
       final username =
           (chat['username'] ?? '').toString().toLowerCase();
@@ -208,6 +225,34 @@ class _ChatsScreenState extends State<ChatsScreen> {
     super.dispose();
   }
 
+  Widget _filterChip(String label) {
+    final selected = _filter == label;
+    return Padding(
+      padding: const EdgeInsets.only(right: 10),
+      child: GestureDetector(
+        onTap: () => setState(() => _filter = label),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
+          decoration: BoxDecoration(
+            color: selected ? Colors.black : const Color(0xFFF5F5F5),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? Colors.black : const Color(0xFFDADADA),
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: selected ? Colors.white : Colors.black,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final chats = filteredConversations;
@@ -275,7 +320,21 @@ class _ChatsScreenState extends State<ChatsScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 14),
+            SizedBox(
+              height: 42,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                children: [
+                  _filterChip('All'),
+                  _filterChip('Unread'),
+                  _filterChip('Unreplied'),
+                  _filterChip('Groups'),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Row(
