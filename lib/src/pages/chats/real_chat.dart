@@ -467,15 +467,30 @@ class _RealChatScreenState extends State<RealChatScreen> {
           bottom: MediaQuery.of(sheet).viewInsets.bottom,
         ),
         child: SafeArea(
-          child: EmojiPicker(
-            onEmojiSelected: (_, emoji) => Navigator.pop(sheet, emoji.emoji),
-            config: const Config(
-              height: 360,
-              checkPlatformCompatibility: true,
-              bottomActionBarConfig: BottomActionBarConfig(
-                showBackspaceButton: false,
-                backgroundColor: Colors.black,
-                buttonColor: Colors.black,
+          child: SizedBox(
+            height: 360,
+            width: double.infinity,
+            child: Localizations(
+              locale: const Locale('en', 'US'),
+              delegates: const [
+                DefaultMaterialLocalizations.delegate,
+                DefaultWidgetsLocalizations.delegate,
+              ],
+              child: Material(
+                color: Colors.white,
+                child: EmojiPicker(
+                  onEmojiSelected: (_, emoji) =>
+                      Navigator.pop(sheet, emoji.emoji),
+                  config: const Config(
+                    height: 360,
+                    checkPlatformCompatibility: true,
+                    bottomActionBarConfig: BottomActionBarConfig(
+                      showBackspaceButton: false,
+                      backgroundColor: Colors.black,
+                      buttonColor: Colors.black,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
