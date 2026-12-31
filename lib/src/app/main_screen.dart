@@ -5,6 +5,7 @@ import '../../main.dart';
 import '../widgets/bottom_navigation.dart';
 import '../pages/home/home_screen.dart';
 import '../pages/chats/chats_screen.dart';
+import '../pages/map/map_screen.dart';
 import '../pages/profile/profile_screen.dart'; // ← new
 
 class MainScreen extends StatefulWidget {
@@ -17,16 +18,20 @@ class MainScreen extends StatefulWidget {
 class _MainScreenState extends State<MainScreen> {
   int currentIndex = 0;
 
+  // The map loads only after it is opened once, to save data
+  bool _mapOpened = false;
+
   late final List<Widget> pages = [
     const HomeScreen(),
     const ChatsScreen(),
-    const WayvMapPlaceholder(),
+    const SizedBox(), // the map goes here
     const ProfileScreen(), // ← real profile
   ];
 
   void onTabChanged(int index) {
     setState(() {
       currentIndex = index;
+      if (index == 2) _mapOpened = true;
     });
   }
 
@@ -37,41 +42,21 @@ class _MainScreenState extends State<MainScreen> {
       extendBody: true,
       body: IndexedStack(
         index: currentIndex,
-        children: pages,
+        children: [
+          for (var i = 0; i < pages.length; i++)
+            if (i == 2 && _mapOpened)
+              // Keep the map above the bottom bar
+              const ColoredBox(
+                color: Color(0xFF060A1C),
+                child: SafeArea(top: false, child: MapScreen()),
+              )
+            else
+              pages[i],
+        ],
       ),
       bottomNavigationBar: WayvBottomNavigation(
         currentIndex: currentIndex,
         onTap: onTabChanged,
-      ),
-    );
-  }
-}
-
-// Keep the Map placeholder for now
-class WayvMapPlaceholder extends StatelessWidget {
-  const WayvMapPlaceholder({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const SafeArea(
-      child: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.public_rounded, size: 65, color: Colors.black),
-            SizedBox(height: 20),
-            Text(
-              'WAYV Map',
-              style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold),
-            ),
-            SizedBox(height: 10),
-            Text(
-              'Explore the world and discover new places.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 14, color: Colors.black54),
-            ),
-          ],
-        ),
       ),
     );
   }
