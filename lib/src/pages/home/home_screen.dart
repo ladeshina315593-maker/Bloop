@@ -463,6 +463,7 @@ class _SearchScreen extends StatefulWidget {
 }
 
 class _SearchScreenState extends State<_SearchScreen> {
+  final _box = TextEditingController();
   Timer? _wait;
   String _query = '';
   List<QueryDocumentSnapshot<Map<String, dynamic>>> _people = [];
@@ -470,6 +471,7 @@ class _SearchScreenState extends State<_SearchScreen> {
   @override
   void dispose() {
     _wait?.cancel();
+    _box.dispose();
     super.dispose();
   }
 
@@ -524,6 +526,7 @@ class _SearchScreenState extends State<_SearchScreen> {
         foregroundColor: Colors.black,
         elevation: 0,
         title: TextField(
+          controller: _box,
           autofocus: true,
           onChanged: _changed,
           decoration: const InputDecoration(
@@ -531,6 +534,16 @@ class _SearchScreenState extends State<_SearchScreen> {
             border: InputBorder.none,
           ),
         ),
+        actions: [
+          if (_box.text.isNotEmpty)
+            IconButton(
+              icon: const Icon(Icons.close),
+              onPressed: () {
+                _box.clear();
+                _changed('');
+              },
+            ),
+        ],
       ),
       body: ListView(
         children: [
