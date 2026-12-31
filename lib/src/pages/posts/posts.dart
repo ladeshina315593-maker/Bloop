@@ -9,6 +9,7 @@ import 'package:gal/gal.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../services/notify.dart';
 import '../chats/chat_extras.dart' show People, chatAvatar;
 import '../chats/real_chat.dart' show ChatService;
 import '../profile/user_profile_screen.dart'
@@ -105,7 +106,7 @@ class PostRepository {
     );
 
     try {
-      await _posts.add({
+      final ref = await _posts.add({
         'uid': uid,
         'username': profile['username'],
         'userPhotoUrl': profile['profilePictureUrl'],
@@ -114,6 +115,7 @@ class PostRepository {
         'category': category,
         'createdAt': FieldValue.serverTimestamp(),
       });
+      sendAlert('post', postId: ref.id);
     } catch (_) {
       // Do not leave a picture with no post
       await bucket.remove([path]);
@@ -720,6 +722,7 @@ class _PostActionsState extends State<PostActions> {
         await like.delete();
       } else {
         await like.set({'createdAt': FieldValue.serverTimestamp()});
+        sendAlert('like', postId: widget.post.id);
       }
     } catch (e) {
       _say(messenger, 'Could not like: $e');
@@ -863,7 +866,7 @@ class _CommentsSheetState extends State<_CommentsSheet> {
     try {
       final user =
           await FirebaseFirestore.instance.collection('users').doc(uid).get();
-      await _comments.add({
+      final added = await _comments.add({
         'uid': uid,
         'username': user.data()?['username'],
         'text': text,
@@ -871,6 +874,7 @@ class _CommentsSheetState extends State<_CommentsSheet> {
         'replyTo': _replyTo,
         'createdAt': FieldValue.serverTimestamp(),
       });
+      sendAlert('comment', postId: widget.post.id, commentId: added.id);
       _text.clear();
       _parentId = null;
       _replyTo = null;
