@@ -188,6 +188,17 @@ class SettingsScreen extends StatelessWidget {
           ),
 
           _SettingsTile(
+            icon: Icons.block_outlined,
+            title: 'Blocked users',
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const BlockedUsersScreen()),
+              );
+            },
+          ),
+
+          _SettingsTile(
             icon: Icons.notifications_none_rounded,
             title: 'Notifications',
             onTap: () {},
@@ -245,6 +256,191 @@ class _SettingsTile extends StatelessWidget {
       ),
       trailing: const Icon(Icons.chevron_right_rounded, color: Colors.black38),
       onTap: onTap,
+    );
+  }
+}
+
+// ---------------- BLOCKED USERS SCREEN ----------------
+
+class BlockedUsersScreen extends StatefulWidget {
+  const BlockedUsersScreen({super.key});
+
+  @override
+  State<BlockedUsersScreen> createState() => _BlockedUsersScreenState();
+}
+
+class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
+  Stream<QuerySnapshot<Map<String, dynamic>>>? _stream;
+
+  @override
+  void initState() {
+    super.initState();
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid != null) {
+      _stream = FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .collection('blocked')
+          .orderBy('blockedAt', descending: true)
+          .snapshots();
+    }
+  }
+
+  Future<void> _unblock(String uid) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Unblock user'),
+        content: const Text('Are you sure you want to unblock this user?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text(
+              'Unblock',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (yes != true || !mounted) return;
+
+    final me = FirebaseAuth.instance.currentUser?.uid;
+    if (me == null) return;
+
+    await FirebaseFirestore.instance
+        .collection('users')
+        .doc(me)
+        .collection('blocked')
+        .doc(uid)
+        .delete();
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('User unblocked')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.white,
+        foregroundColor: Colors.black,
+        elevation: 0,
+        title: const Text(
+          'Blocked users',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+      ),
+      body: SafeArea(
+        child: _stream == null
+            ? const Center(child: Text('No blocked users'))
+            : StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                stream: _stream,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState == ConnectionState.waiting) {
+                    return const Center(
+                      child: CircularProgressIndicator(color: Colors.black),
+                    );
+                  }
+
+                  final docs = snapshot.data?.docs ?? [];
+                  if (docs.isEmpty) {
+                    return const Center(
+                      child: Text(
+                        'No blocked users',
+                        style: TextStyle(color: Colors.grey),
+                      ),
+                    );
+                  }
+
+                  return ListView.separated(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 8,
+                    ),
+                    itemCount: docs.length,
+                    separatorBuilder: (_, __) =>
+                        const Divider(height: 1, color: Color(0xFFF0F0F0)),
+                    itemBuilder: (context, index) {
+                      final data = docs[index].data();
+                      final uid = (data['uid'] as String?) ?? docs[index].id;
+
+                      return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                        stream: FirebaseFirestore.instance
+                            .collection('users')
+                            .doc(uid)
+                            .snapshots(),
+                        builder: (context, userSnap) {
+                          final user = userSnap.data?.data();
+                          final name = (user?['fullName'] ??
+                                  user?['name'] ??
+                                  'WAYV user')
+                              .toString();
+                          final username =
+                              (user?['username'] ?? '').toString();
+                          final photo = (user?['profilePictureUrl'] ??
+                                  user?['photoUrl'] ??
+                                  '')
+                              .toString();
+
+                          return ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: CircleAvatar(
+                              radius: 22,
+                              backgroundColor: const Color(0xFFEEEEEE),
+                              backgroundImage:
+                                  photo.isNotEmpty ? NetworkImage(photo) : null,
+                              child: photo.isEmpty
+                                  ? const Icon(
+                                      Icons.person,
+                                      color: Colors.black54,
+                                    )
+                                  : null,
+                            ),
+                            title: Text(
+                              name,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: Colors.black,
+                              ),
+                            ),
+                            subtitle: username.isNotEmpty
+                                ? Text(
+                                    '@$username',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.grey,
+                                    ),
+                                  )
+                                : null,
+                            trailing: TextButton(
+                              onPressed: () => _unblock(uid),
+                              child: const Text(
+                                'Unblock',
+                                style: TextStyle(
+                                  color: Colors.black,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  );
+                },
+              ),
+      ),
     );
   }
 }
