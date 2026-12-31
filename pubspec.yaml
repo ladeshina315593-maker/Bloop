@@ -1,3 +1,4 @@
+
 name: bloop
 description: "Wayv - Connect with the world."
 publish_to: 'none'
@@ -25,6 +26,8 @@ dependencies:
   webview_flutter: ^4.13.1
   geolocator: ^14.0.2
   geocoding: ^4.0.0
+  firebase_messaging: ^16.1.2
+  flutter_local_notifications: ^19.5.0
 
 dev_dependencies:
   flutter_test:
