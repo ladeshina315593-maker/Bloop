@@ -119,30 +119,25 @@ class NotificationBell extends StatefulWidget {
 }
 
 class _NotificationBellState extends State<NotificationBell> {
-  bool _unread = false;
+  // Watches only my own profile, so the red dot appears live and costs little
+  final Stream<DocumentSnapshot<Map<String, dynamic>>>? _me =
+      FirebaseAuth.instance.currentUser == null
+          ? null
+          : _db
+              .collection('users')
+              .doc(FirebaseAuth.instance.currentUser!.uid)
+              .snapshots();
 
-  @override
-  void initState() {
-    super.initState();
-    _check();
-  }
-
-  Future<void> _check() async {
-    final me = FirebaseAuth.instance.currentUser?.uid;
-    if (me == null) return;
-    try {
-      final seen = await _lastSeen(me);
-      final alerts = await _loadAlerts(me);
-      final unread = alerts.isNotEmpty &&
-          (seen == null || alerts.first.time.isAfter(seen));
-      if (mounted) setState(() => _unread = unread);
-    } catch (e) {
-      debugPrint('Notifications check failed: $e');
-    }
+  bool _hasNew(DocumentSnapshot<Map<String, dynamic>>? doc) {
+    final data = doc?.data();
+    // My own "seen" time is still being saved
+    if (doc != null && doc.metadata.hasPendingWrites) return false;
+    final last = data?['lastAlertAt'] as Timestamp?;
+    final seen = data?['seenNotifications'] as Timestamp?;
+    return last != null && (seen == null || last.compareTo(seen) > 0);
   }
 
   Future<void> _open() async {
-    setState(() => _unread = false);
     await Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const NotificationsScreen()),
@@ -153,7 +148,9 @@ class _NotificationBellState extends State<NotificationBell> {
   Widget build(BuildContext context) {
     return IconButton(
       onPressed: _open,
-      icon: Stack(
+      icon: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+        stream: _me,
+        builder: (context, snapshot) => Stack(
         clipBehavior: Clip.none,
         children: [
           const Icon(
@@ -161,7 +158,7 @@ class _NotificationBellState extends State<NotificationBell> {
             color: Colors.black,
             size: 26,
           ),
-          if (_unread)
+          if (_hasNew(snapshot.data))
             Positioned(
               right: 1,
               top: 1,
@@ -176,6 +173,7 @@ class _NotificationBellState extends State<NotificationBell> {
               ),
             ),
         ],
+        ),
       ),
     );
   }
