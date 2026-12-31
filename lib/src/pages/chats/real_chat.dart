@@ -11,6 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart'
 
 import '../home/home_screen.dart' show WayvPostCard;
 import '../../services/notify.dart';
+import '../games/chess_screen.dart';
 import '../posts/posts.dart' show Post;
 import '../profile/user_profile_screen.dart';
 import 'chat_extras.dart';
@@ -209,6 +210,7 @@ class ChatService {
     bool bigEmoji = false,
     String? replyText,
     String? postId,
+    String? gameId,
     bool system = false,
   }) async {
     final batch = FirebaseFirestore.instance.batch();
@@ -224,6 +226,7 @@ class ChatService {
       'bigEmoji': bigEmoji,
       'replyText': replyText,
       if (postId != null) 'postId': postId,
+      if (gameId != null) 'gameId': gameId,
       if (system) 'system': true,
       'createdAt': FieldValue.serverTimestamp(),
     });
@@ -686,9 +689,38 @@ class _RealChatScreenState extends State<RealChatScreen> {
                 () => _sendPhoto(ImageSource.gallery)),
             item(sheet, Icons.photo_camera_outlined, 'Camera',
                 () => _sendPhoto(ImageSource.camera)),
+            if (!_isGroup)
+              item(sheet, Icons.sports_esports_outlined, 'Chess',
+                  _startChess),
           ],
         ),
       ),
+    );
+  }
+
+  // ----- games -----
+
+  Future<void> _startChess() async {
+    try {
+      final id = await createChessGame(widget.otherUid!);
+      await ChatService.send(
+        _chatId,
+        members: _members,
+        isGroup: false,
+        text: '♟️ Chess invite',
+        gameId: id,
+      );
+      _openChess(id);
+    } catch (e) {
+      _say('Could not start chess: $e');
+    }
+  }
+
+  void _openChess(String id) {
+    if (!mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => ChessScreen(gameId: id)),
     );
   }
 
@@ -1347,6 +1379,7 @@ class _RealChatScreenState extends State<RealChatScreen> {
     final url = data['imageUrl'] as String? ?? '';
     final reply = data['replyText'] as String?;
     final postId = data['postId'] as String?;
+    final gameId = data['gameId'] as String?;
     final sticker = data['sticker'] == true && !gone;
     final bigEmoji = data['bigEmoji'] == true && !gone;
     final bare = sticker || bigEmoji;
@@ -1448,6 +1481,21 @@ class _RealChatScreenState extends State<RealChatScreen> {
                 color: dark ? Colors.white : Colors.black,
                 fontSize: bigEmoji ? 64 : 14,
                 height: 1.4,
+              ),
+            ),
+          if (gameId != null && !gone)
+            TextButton.icon(
+              onPressed: () => _openChess(gameId),
+              icon: Icon(
+                Icons.sports_esports_outlined,
+                color: dark ? Colors.white : Colors.black,
+              ),
+              label: Text(
+                'Open game',
+                style: TextStyle(
+                  color: dark ? Colors.white : Colors.black,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           const SizedBox(height: 4),
