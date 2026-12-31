@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart'
     show Supabase, FileOptions;
 
 import '../home/home_screen.dart' show WayvPostCard;
+import '../../services/notify.dart';
 import '../posts/posts.dart' show Post;
 import '../profile/user_profile_screen.dart';
 import 'chat_extras.dart';
@@ -213,7 +214,9 @@ class ChatService {
     final batch = FirebaseFirestore.instance.batch();
     final chat = chats.doc(chatId);
 
-    batch.set(chat.collection('messages').doc(), {
+    final message = chat.collection('messages').doc();
+
+    batch.set(message, {
       'senderId': me,
       'text': text,
       'imageUrl': imageUrl,
@@ -247,6 +250,9 @@ class ChatService {
     );
 
     await batch.commit();
+    if (!system) {
+      sendAlert('message', chatId: chatId, messageId: message.id);
+    }
   }
 
   // Small changes to a chat. A brand new chat has nothing to change yet.
@@ -375,6 +381,7 @@ class _RealChatScreenState extends State<RealChatScreen> {
   void initState() {
     super.initState();
     _chatId = widget.groupId ?? ChatService.directId(widget.otherUid!);
+    openChatId = _chatId;
     _people.addListener(_refresh);
     _listenMessages(60);
     _checkBlock();
@@ -488,6 +495,7 @@ class _RealChatScreenState extends State<RealChatScreen> {
 
   @override
   void dispose() {
+    if (openChatId == _chatId) openChatId = null;
     if (_typedAt != null) _stopTyping();
     _messageSub?.cancel();
     _chatSub?.cancel();
