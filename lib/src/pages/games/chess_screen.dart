@@ -6,6 +6,7 @@ import 'package:simple_chess_board/simple_chess_board.dart';
 
 import '../posts/posts.dart' show LiveName;
 import '../profile/user_profile_screen.dart' show LivePhoto;
+import 'pool_screen.dart';
 
 // Chess board: github.com/loloof64/Flutter-Simple-Chess-Board (MIT)
 // Chess rules: github.com/davecom/chess.dart (MIT)
@@ -379,7 +380,8 @@ class _GameRecordsScreenState extends State<GameRecordsScreen> {
       title: LiveName(
         uid: opponent,
         fallback: 'Player',
-        builder: (name) => Text('Chess vs $name'),
+        builder: (name) =>
+            Text('${data['type'] == 'pool' ? '8 Pool' : 'Chess'} vs $name'),
       ),
       subtitle: Text('${date.day}/${date.month}/${date.year}'),
       trailing: Text(
@@ -399,7 +401,7 @@ class _GameRecordsScreenState extends State<GameRecordsScreen> {
       ),
       onTap: () => Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => ChessScreen(gameId: id)),
+        MaterialPageRoute(builder: (_) => GameScreen(gameId: id)),
       ),
     );
   }
