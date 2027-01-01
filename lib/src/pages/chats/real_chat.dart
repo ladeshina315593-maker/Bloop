@@ -13,6 +13,7 @@ import '../home/home_screen.dart' show WayvPostCard;
 import '../../services/notify.dart';
 import '../games/chess_screen.dart';
 import '../games/pool_screen.dart';
+import '../games/target_games.dart';
 import '../posts/posts.dart' show Post;
 import '../profile/user_profile_screen.dart';
 import 'chat_extras.dart';
@@ -706,6 +707,7 @@ class _RealChatScreenState extends State<RealChatScreen> {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.white,
+      isScrollControlled: true,
       builder: (sheet) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -733,6 +735,24 @@ class _RealChatScreenState extends State<RealChatScreen> {
               onTap: () {
                 Navigator.pop(sheet);
                 _startPool();
+              },
+            ),
+            ListTile(
+              leading: const Text('🏹', style: TextStyle(fontSize: 26)),
+              title: const Text('Archery'),
+              subtitle: const Text('5 arrows each, highest score wins'),
+              onTap: () {
+                Navigator.pop(sheet);
+                _startTarget('archery', '🏹 Archery');
+              },
+            ),
+            ListTile(
+              leading: const Text('🏀', style: TextStyle(fontSize: 26)),
+              title: const Text('Basketball'),
+              subtitle: const Text('5 shots each, highest score wins'),
+              onTap: () {
+                Navigator.pop(sheet);
+                _startTarget('basketball', '🏀 Basketball');
               },
             ),
           ],
@@ -770,6 +790,22 @@ class _RealChatScreenState extends State<RealChatScreen> {
       _openGame(id);
     } catch (e) {
       _say('Could not start 8 Pool: $e');
+    }
+  }
+
+  Future<void> _startTarget(String type, String label) async {
+    try {
+      final id = await createTargetGame(type, widget.otherUid!);
+      await ChatService.send(
+        _chatId,
+        members: _members,
+        isGroup: false,
+        text: '$label invite',
+        gameId: id,
+      );
+      _openGame(id);
+    } catch (e) {
+      _say('Could not start the game: $e');
     }
   }
 
