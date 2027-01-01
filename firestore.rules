@@ -148,7 +148,8 @@ service cloud.firestore {
       }
       function addsMove() {
         let n = resource.data.moves.size();
-        return resource.data.status == 'playing'
+        return resource.data.get('type', 'chess') == 'chess'
+          && resource.data.status == 'playing'
           && request.auth.uid == resource.data.players[n % 2]
           && request.resource.data.moves.size() == n + 1
           && (n == 0 || request.resource.data.moves[0:n] == resource.data.moves)
@@ -156,6 +157,19 @@ service cloud.firestore {
               && request.resource.data.winner == '')
             || (request.resource.data.status == 'over'
               && request.resource.data.winner in [request.auth.uid, '']));
+      }
+      function poolShot() {
+        return resource.data.get('type', 'chess') == 'pool'
+          && resource.data.status == 'playing'
+          && request.auth.uid == resource.data.turn
+          && request.resource.data.shot == resource.data.shot + 1
+          && request.resource.data.turn in resource.data.players
+          && request.resource.data.moves == resource.data.moves
+          && request.resource.data.balls.size() == 32
+          && ((request.resource.data.status == 'playing'
+              && request.resource.data.winner == '')
+            || (request.resource.data.status == 'over'
+              && request.resource.data.winner in resource.data.players));
       }
       function resigns() {
         return resource.data.status == 'playing'
@@ -180,8 +194,10 @@ service cloud.firestore {
         && request.auth.token.email_verified == true
         && request.auth.uid in resource.data.players
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['status', 'moves', 'winner', 'reason', 'updatedAt'])
-        && (joins() || cancels() || addsMove() || resigns());
+          
+          .hasOnly(['status', 'moves', 'winner', 'reason', 'updatedAt',
+            'turn', 'shot', 'balls', 'last', 'solids', 'foul'])
+        && (joins() || cancels() || addsMove() || poolShot() || resigns());
     }
 
     match /chats/{chatId} {
