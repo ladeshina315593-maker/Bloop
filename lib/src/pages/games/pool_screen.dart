@@ -9,6 +9,7 @@ import 'package:flutter/scheduler.dart';
 import '../posts/posts.dart' show LiveName;
 import '../profile/user_profile_screen.dart' show LivePhoto;
 import 'chess_screen.dart';
+import 'target_games.dart';
 
 CollectionReference<Map<String, dynamic>> get _games =>
     FirebaseFirestore.instance.collection('games');
@@ -789,9 +790,11 @@ class GameScreen extends StatelessWidget {
             ),
           );
         }
-        return data['type'] == 'pool'
-            ? PoolScreen(gameId: gameId)
-            : ChessScreen(gameId: gameId);
+        return switch (data['type']) {
+          'pool' => PoolScreen(gameId: gameId),
+          'archery' || 'basketball' => TargetGameScreen(gameId: gameId),
+          _ => ChessScreen(gameId: gameId),
+        };
       },
     );
   }
