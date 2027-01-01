@@ -14,6 +14,7 @@ import '../../services/notify.dart';
 import '../games/chess_screen.dart';
 import '../games/pool_screen.dart';
 import '../games/target_games.dart';
+import '../games/turn_games.dart';
 import '../posts/posts.dart' show Post;
 import '../profile/user_profile_screen.dart';
 import 'chat_extras.dart';
@@ -702,100 +703,68 @@ class _RealChatScreenState extends State<RealChatScreen> {
 
   // ----- games -----
 
-  // The list of games. Add a new ListTile here for each new game.
+  // The list of games: type, icon, name, short description
+  static const _gameList = [
+    ('chess', '♟️', 'Chess', 'Play live with your friend'),
+    ('pool', '🎱', '8 Pool', 'Take turns to pot the balls'),
+    ('archery', '🏹', 'Archery', '5 arrows each'),
+    ('basketball', '🏀', 'Basketball', '5 shots each'),
+    ('tictactoe', '❌', 'Tic Tac Toe', 'Three in a row'),
+    ('whot', '🃏', 'Whot', 'Naija card game'),
+    ('crazy8', '🎴', 'Crazy Eights', 'Finish your cards first'),
+  ];
+
   void _openGames() {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.white,
       isScrollControlled: true,
       builder: (sheet) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Padding(
-              padding: EdgeInsets.all(14),
-              child: Text(
-                'Games',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.75,
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(14),
+                child: Text(
+                  'Games',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
               ),
-            ),
-            ListTile(
-              leading: const Text('♟️', style: TextStyle(fontSize: 26)),
-              title: const Text('Chess'),
-              subtitle: const Text('Play live with your friend'),
-              onTap: () {
-                Navigator.pop(sheet);
-                _startChess();
-              },
-            ),
-            ListTile(
-              leading: const Text('🎱', style: TextStyle(fontSize: 26)),
-              title: const Text('8 Pool'),
-              subtitle: const Text('Take turns to pot the balls'),
-              onTap: () {
-                Navigator.pop(sheet);
-                _startPool();
-              },
-            ),
-            ListTile(
-              leading: const Text('🏹', style: TextStyle(fontSize: 26)),
-              title: const Text('Archery'),
-              subtitle: const Text('5 arrows each, highest score wins'),
-              onTap: () {
-                Navigator.pop(sheet);
-                _startTarget('archery', '🏹 Archery');
-              },
-            ),
-            ListTile(
-              leading: const Text('🏀', style: TextStyle(fontSize: 26)),
-              title: const Text('Basketball'),
-              subtitle: const Text('5 shots each, highest score wins'),
-              onTap: () {
-                Navigator.pop(sheet);
-                _startTarget('basketball', '🏀 Basketball');
-              },
-            ),
-          ],
+              for (final (type, icon, name, about) in _gameList)
+                ListTile(
+                  leading: Text(icon, style: const TextStyle(fontSize: 26)),
+                  title: Text(name),
+                  subtitle: Text(about),
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    _startGame(type, '$icon $name');
+                  },
+                ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Future<void> _startChess() async {
+  Future<void> _startGame(String type, String label) async {
     try {
-      final id = await createChessGame(widget.otherUid!);
-      await ChatService.send(
-        _chatId,
-        members: _members,
-        isGroup: false,
-        text: '♟️ Chess invite',
-        gameId: id,
-      );
-      _openGame(id);
-    } catch (e) {
-      _say('Could not start chess: $e');
-    }
-  }
-
-  Future<void> _startPool() async {
-    try {
-      final id = await createPoolGame(widget.otherUid!);
-      await ChatService.send(
-        _chatId,
-        members: _members,
-        isGroup: false,
-        text: '🎱 8 Pool invite',
-        gameId: id,
-      );
-      _openGame(id);
-    } catch (e) {
-      _say('Could not start 8 Pool: $e');
-    }
-  }
-
-  Future<void> _startTarget(String type, String label) async {
-    try {
-      final id = await createTargetGame(type, widget.otherUid!);
+      final friend = widget.otherUid!;
+      final String id;
+      if (type == 'chess') {
+        id = await createChessGame(friend);
+      } else if (type == 'pool') {
+        id = await createPoolGame(friend);
+      } else if (type == 'archery' || type == 'basketball') {
+        id = await createTargetGame(type, friend);
+      } else {
+        id = await createTurnGame(type, friend);
+      }
       await ChatService.send(
         _chatId,
         members: _members,
