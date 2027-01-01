@@ -188,7 +188,8 @@ service cloud.firestore {
       // Tic Tac Toe, Whot, Crazy Eights and the next games
       function turnPlay() {
         return resource.data.get('type', 'chess') in
-            ['tictactoe', 'whot', 'crazy8', 'ludo', 'darts', 'golf', 'knockout']
+            ['tictactoe', 'whot', 'crazy8', 'ludo', 'darts', 'golf', 'knockout',
+             'ayo', 'draughts', 'penalty', 'four', 'word']
           && resource.data.status == 'playing'
           && request.auth.uid == resource.data.turn
           && request.resource.data.shot == resource.data.shot + 1
