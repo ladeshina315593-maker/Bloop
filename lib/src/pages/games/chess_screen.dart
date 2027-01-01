@@ -380,8 +380,15 @@ class _GameRecordsScreenState extends State<GameRecordsScreen> {
       title: LiveName(
         uid: opponent,
         fallback: 'Player',
-        builder: (name) =>
-            Text('${data['type'] == 'pool' ? '8 Pool' : 'Chess'} vs $name'),
+        builder: (name) {
+          final game = switch (data['type']) {
+            'pool' => '8 Pool',
+            'archery' => 'Archery',
+            'basketball' => 'Basketball',
+            _ => 'Chess',
+          };
+          return Text('$game vs $name');
+        },
       ),
       subtitle: Text('${date.day}/${date.month}/${date.year}'),
       trailing: Text(
