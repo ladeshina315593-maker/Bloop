@@ -171,6 +171,35 @@ service cloud.firestore {
             || (request.resource.data.status == 'over'
               && request.resource.data.winner in resource.data.players));
       }
+      function targetShot() {
+        let n = resource.data.moves.size();
+        return resource.data.get('type', 'chess') in ['archery', 'basketball']
+          && resource.data.status == 'playing'
+          && n < 10
+          && request.auth.uid == resource.data.players[n % 2]
+          && request.resource.data.moves.size() == n + 1
+          && (n == 0 || request.resource.data.moves[0:n] == resource.data.moves)
+          && ((n < 9 && request.resource.data.status == 'playing'
+              && request.resource.data.winner == '')
+            || (n == 9 && request.resource.data.status == 'over'
+              && (request.resource.data.winner == ''
+                || request.resource.data.winner in resource.data.players)));
+      }
+      // Tic Tac Toe, Whot, Crazy Eights and the next games
+      function turnPlay() {
+        return resource.data.get('type', 'chess') in
+            ['tictactoe', 'whot', 'crazy8', 'ludo', 'darts', 'golf', 'knockout']
+          && resource.data.status == 'playing'
+          && request.auth.uid == resource.data.turn
+          && request.resource.data.shot == resource.data.shot + 1
+          && request.resource.data.turn in resource.data.players
+          && request.resource.data.moves == resource.data.moves
+          && ((request.resource.data.status == 'playing'
+              && request.resource.data.winner == '')
+            || (request.resource.data.status == 'over'
+              && (request.resource.data.winner == ''
+                || request.resource.data.winner in resource.data.players)));
+      }
       function resigns() {
         return resource.data.status == 'playing'
           && request.resource.data.status == 'over'
@@ -196,8 +225,9 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys()
           
           .hasOnly(['status', 'moves', 'winner', 'reason', 'updatedAt',
-            'turn', 'shot', 'balls', 'last', 'solids', 'foul'])
-        && (joins() || cancels() || addsMove() || poolShot() || resigns());
+            'turn', 'shot', 'balls', 'last', 'solids', 'foul', 'state'])
+        && (joins() || cancels() || addsMove() || poolShot()
+          || targetShot() || turnPlay() || resigns());
     }
 
     match /chats/{chatId} {
