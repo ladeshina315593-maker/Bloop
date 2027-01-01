@@ -690,8 +690,8 @@ class _RealChatScreenState extends State<RealChatScreen> {
             item(sheet, Icons.photo_camera_outlined, 'Camera',
                 () => _sendPhoto(ImageSource.camera)),
             if (!_isGroup)
-              item(sheet, Icons.sports_esports_outlined, 'Chess',
-                  _startChess),
+              item(sheet, Icons.sports_esports_outlined, 'Games',
+                  _openGames),
           ],
         ),
       ),
@@ -699,6 +699,37 @@ class _RealChatScreenState extends State<RealChatScreen> {
   }
 
   // ----- games -----
+
+  // The list of games. Add a new ListTile here for each new game.
+  void _openGames() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(14),
+              child: Text(
+                'Games',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+            ),
+            ListTile(
+              leading: const Text('♟️', style: TextStyle(fontSize: 26)),
+              title: const Text('Chess'),
+              subtitle: const Text('Play live with your friend'),
+              onTap: () {
+                Navigator.pop(sheet);
+                _startChess();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Future<void> _startChess() async {
     try {
