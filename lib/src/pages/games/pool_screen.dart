@@ -8,7 +8,9 @@ import 'package:flutter/scheduler.dart';
 
 import '../posts/posts.dart' show LiveName;
 import '../profile/user_profile_screen.dart' show LivePhoto;
+import 'board_games.dart';
 import 'chess_screen.dart';
+import 'how_to_play.dart';
 import 'target_games.dart';
 import 'turn_games.dart';
 
@@ -791,12 +793,32 @@ class GameScreen extends StatelessWidget {
             ),
           );
         }
-        return switch (data['type']) {
+        final Widget game = switch (data['type']) {
           'pool' => PoolScreen(gameId: gameId),
           'archery' || 'basketball' => TargetGameScreen(gameId: gameId),
           'tictactoe' || 'whot' || 'crazy8' => TurnGameScreen(gameId: gameId),
+          'ludo' || 'ayo' || 'draughts' => BoardGameScreen(gameId: gameId),
           _ => ChessScreen(gameId: gameId),
         };
+
+        // A "How to play" button on top of every game
+        return Stack(
+          children: [
+            game,
+            Positioned(
+              top: MediaQuery.of(context).padding.top + 4,
+              right: 4,
+              child: Material(
+                color: Colors.transparent,
+                child: IconButton(
+                  icon: const Icon(Icons.help_outline, color: Colors.black),
+                  onPressed: () =>
+                      showHowToPlay(context, data['type'] as String),
+                ),
+              ),
+            ),
+          ],
+        );
       },
     );
   }
