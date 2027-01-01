@@ -12,6 +12,7 @@ import 'package:supabase_flutter/supabase_flutter.dart'
 import '../home/home_screen.dart' show WayvPostCard;
 import '../../services/notify.dart';
 import '../games/chess_screen.dart';
+import '../games/pool_screen.dart';
 import '../posts/posts.dart' show Post;
 import '../profile/user_profile_screen.dart';
 import 'chat_extras.dart';
@@ -725,6 +726,15 @@ class _RealChatScreenState extends State<RealChatScreen> {
                 _startChess();
               },
             ),
+            ListTile(
+              leading: const Text('🎱', style: TextStyle(fontSize: 26)),
+              title: const Text('8 Pool'),
+              subtitle: const Text('Take turns to pot the balls'),
+              onTap: () {
+                Navigator.pop(sheet);
+                _startPool();
+              },
+            ),
           ],
         ),
       ),
@@ -741,17 +751,33 @@ class _RealChatScreenState extends State<RealChatScreen> {
         text: '♟️ Chess invite',
         gameId: id,
       );
-      _openChess(id);
+      _openGame(id);
     } catch (e) {
       _say('Could not start chess: $e');
     }
   }
 
-  void _openChess(String id) {
+  Future<void> _startPool() async {
+    try {
+      final id = await createPoolGame(widget.otherUid!);
+      await ChatService.send(
+        _chatId,
+        members: _members,
+        isGroup: false,
+        text: '🎱 8 Pool invite',
+        gameId: id,
+      );
+      _openGame(id);
+    } catch (e) {
+      _say('Could not start 8 Pool: $e');
+    }
+  }
+
+  void _openGame(String id) {
     if (!mounted) return;
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => ChessScreen(gameId: id)),
+      MaterialPageRoute(builder: (_) => GameScreen(gameId: id)),
     );
   }
 
@@ -1516,7 +1542,7 @@ class _RealChatScreenState extends State<RealChatScreen> {
             ),
           if (gameId != null && !gone)
             TextButton.icon(
-              onPressed: () => _openChess(gameId),
+              onPressed: () => _openGame(gameId),
               icon: Icon(
                 Icons.sports_esports_outlined,
                 color: dark ? Colors.white : Colors.black,
