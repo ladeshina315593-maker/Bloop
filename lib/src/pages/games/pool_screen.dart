@@ -10,6 +10,7 @@ import '../posts/posts.dart' show LiveName;
 import '../profile/user_profile_screen.dart' show LivePhoto;
 import 'chess_screen.dart';
 import 'target_games.dart';
+import 'turn_games.dart';
 
 CollectionReference<Map<String, dynamic>> get _games =>
     FirebaseFirestore.instance.collection('games');
@@ -793,6 +794,7 @@ class GameScreen extends StatelessWidget {
         return switch (data['type']) {
           'pool' => PoolScreen(gameId: gameId),
           'archery' || 'basketball' => TargetGameScreen(gameId: gameId),
+          'tictactoe' || 'whot' || 'crazy8' => TurnGameScreen(gameId: gameId),
           _ => ChessScreen(gameId: gameId),
         };
       },
