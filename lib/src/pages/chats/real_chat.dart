@@ -11,7 +11,9 @@ import 'package:supabase_flutter/supabase_flutter.dart'
 
 import '../home/home_screen.dart' show WayvPostCard;
 import '../../services/notify.dart';
+import '../games/board_games.dart';
 import '../games/chess_screen.dart';
+import '../games/how_to_play.dart';
 import '../games/pool_screen.dart';
 import '../games/target_games.dart';
 import '../games/turn_games.dart';
@@ -705,6 +707,9 @@ class _RealChatScreenState extends State<RealChatScreen> {
 
   // The list of games: type, icon, name, short description
   static const _gameList = [
+    ('ludo', '🎲', 'Naija Ludo', 'Two dice, four seeds'),
+    ('ayo', '🌰', 'Ayò Ọlọ́pọ́n', 'The Yoruba seed game'),
+    ('draughts', '⚫', 'Draughts', '10 x 10 board'),
     ('chess', '♟️', 'Chess', 'Play live with your friend'),
     ('pool', '🎱', '8 Pool', 'Take turns to pot the balls'),
     ('archery', '🏹', 'Archery', '5 arrows each'),
@@ -740,6 +745,11 @@ class _RealChatScreenState extends State<RealChatScreen> {
                   leading: Text(icon, style: const TextStyle(fontSize: 26)),
                   title: Text(name),
                   subtitle: Text(about),
+                  trailing: IconButton(
+                    tooltip: 'How to play',
+                    icon: const Icon(Icons.help_outline),
+                    onPressed: () => showHowToPlay(context, type),
+                  ),
                   onTap: () {
                     Navigator.pop(sheet);
                     _startGame(type, '$icon $name');
@@ -762,6 +772,8 @@ class _RealChatScreenState extends State<RealChatScreen> {
         id = await createPoolGame(friend);
       } else if (type == 'archery' || type == 'basketball') {
         id = await createTargetGame(type, friend);
+      } else if (const ['ludo', 'ayo', 'draughts'].contains(type)) {
+        id = await createBoardGame(type, friend);
       } else {
         id = await createTurnGame(type, friend);
       }
