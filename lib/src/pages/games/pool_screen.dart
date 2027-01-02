@@ -811,7 +811,14 @@ class GameScreen extends StatelessWidget {
               child: Material(
                 color: Colors.transparent,
                 child: IconButton(
-                  icon: const Icon(Icons.help_outline, color: Colors.black),
+                  icon: Icon(
+                    Icons.help_outline,
+                    // white on the dark game screens
+                    color: data['type'] == 'archery' ||
+                            data['type'] == 'basketball'
+                        ? Colors.white
+                        : Colors.black,
+                  ),
                   onPressed: () =>
                       showHowToPlay(context, data['type'] as String),
                 ),
