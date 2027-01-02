@@ -34,9 +34,9 @@ const Map<String, (String, List<String>)> _help = {
   'basketball': (
     'Basketball',
     [
-      'Touch the court, drag away from the hoop, then let go.',
-      'Drag farther to throw harder. The dots show the start of the path.',
-      'A basket is 2 points, or 3 from far back.',
+      'Swipe up towards the hoop, then let go.',
+      'A longer swipe throws harder. The yellow bar shows your power.',
+      'A basket is 2 points, or 3 from the far sides.',
       'Each player gets 5 shots.',
     ]
   ),
