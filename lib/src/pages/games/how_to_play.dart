@@ -31,6 +31,40 @@ const Map<String, (String, List<String>)> _help = {
       'The centre scores 10. Each player shoots 5 arrows.',
     ]
   ),
+  'four': (
+    'Four in a Row',
+    [
+      'Tap a column to drop your disc.',
+      'Line up 4 of your colour: across, down or slanted.',
+    ]
+  ),
+  'penalty': (
+    'Penalty Shootout',
+    [
+      'When you shoot, tap a spot in the goal.',
+      'When you are the keeper, tap left, middle or right of the goal.',
+      'The keeper saves if they dive to the same side.',
+      '5 kicks each, then sudden death.',
+    ]
+  ),
+  'darts': (
+    'Darts',
+    [
+      'Hold and drag to move your sight, then let go.',
+      'Each turn is 3 darts. You get 4 turns.',
+      'The thin outer ring doubles, the inner ring triples.',
+      'The middle is worth 25 or 50. Highest total wins.',
+    ]
+  ),
+  'golf': (
+    'Mini Golf',
+    [
+      'Touch, pull back away from where you want to go, then let go.',
+      'Pull farther to hit harder.',
+      'A ball going too fast will jump over the hole.',
+      '5 holes. The fewest strokes wins.',
+    ]
+  ),
   'basketball': (
     'Basketball',
     [
