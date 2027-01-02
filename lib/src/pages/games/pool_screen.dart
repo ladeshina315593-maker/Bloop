@@ -8,6 +8,7 @@ import 'package:flutter/scheduler.dart';
 
 import '../posts/posts.dart' show LiveName;
 import '../profile/user_profile_screen.dart' show LivePhoto;
+import 'arcade_games.dart';
 import 'board_games.dart';
 import 'chess_screen.dart';
 import 'how_to_play.dart';
@@ -798,6 +799,8 @@ class GameScreen extends StatelessWidget {
           'archery' || 'basketball' => TargetGameScreen(gameId: gameId),
           'tictactoe' || 'whot' || 'crazy8' => TurnGameScreen(gameId: gameId),
           'ludo' || 'ayo' || 'draughts' => BoardGameScreen(gameId: gameId),
+          'four' || 'penalty' || 'darts' || 'golf' =>
+            ArcadeGameScreen(gameId: gameId),
           _ => ChessScreen(gameId: gameId),
         };
 
@@ -814,8 +817,14 @@ class GameScreen extends StatelessWidget {
                   icon: Icon(
                     Icons.help_outline,
                     // white on the dark game screens
-                    color: data['type'] == 'archery' ||
-                            data['type'] == 'basketball'
+                    color: const [
+                      'archery',
+                      'basketball',
+                      'four',
+                      'penalty',
+                      'darts',
+                      'golf',
+                    ].contains(data['type'])
                         ? Colors.white
                         : Colors.black,
                   ),
