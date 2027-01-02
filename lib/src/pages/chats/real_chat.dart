@@ -11,6 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart'
 
 import '../home/home_screen.dart' show WayvPostCard;
 import '../../services/notify.dart';
+import '../games/arcade_games.dart';
 import '../games/board_games.dart';
 import '../games/chess_screen.dart';
 import '../games/how_to_play.dart';
@@ -717,6 +718,10 @@ class _RealChatScreenState extends State<RealChatScreen> {
     ('tictactoe', '❌', 'Tic Tac Toe', 'Three in a row'),
     ('whot', '🃏', 'Whot', 'Naija card game'),
     ('crazy8', '🎴', 'Crazy Eights', 'Finish your cards first'),
+    ('four', '🔴', 'Four in a Row', 'Drop discs, connect four'),
+    ('penalty', '⚽', 'Penalty Shootout', 'Shoot and save'),
+    ('darts', '🎯', 'Darts', 'Highest score wins'),
+    ('golf', '⛳', 'Mini Golf', '5 holes, fewest strokes'),
   ];
 
   void _openGames() {
@@ -774,6 +779,8 @@ class _RealChatScreenState extends State<RealChatScreen> {
         id = await createTargetGame(type, friend);
       } else if (const ['ludo', 'ayo', 'draughts'].contains(type)) {
         id = await createBoardGame(type, friend);
+      } else if (const ['four', 'penalty', 'darts', 'golf'].contains(type)) {
+        id = await createArcadeGame(type, friend);
       } else {
         id = await createTurnGame(type, friend);
       }
