@@ -391,6 +391,10 @@ class _GameRecordsScreenState extends State<GameRecordsScreen> {
             'ludo' => 'Naija Ludo',
             'ayo' => 'Ayò',
             'draughts' => 'Draughts',
+            'four' => 'Four in a Row',
+            'penalty' => 'Penalty Shootout',
+            'darts' => 'Darts',
+            'golf' => 'Mini Golf',
             _ => 'Chess',
           };
           return Text('$game vs $name');
